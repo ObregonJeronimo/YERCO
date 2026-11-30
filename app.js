@@ -198,8 +198,18 @@ async function loadProductsFromFirebase(retries) {
 }
 
 
+/* Subcategoria "Otros" (pedido de Joaco): los productos de una categoria que no tienen
+   subcategoria quedaban visibles solo en "Todo". Se agrupan en "Otros", calculado aca, sin
+   tocar los productos. Solo en categorias que YA tienen subcategorias (en una sin ninguna,
+   "Otros" seria lo mismo que "Todo"). Si existe una subcategoria que se llama "Otros" de
+   verdad, se juntan. Va al final de la fila. La misma regla esta en admin.html (filterSub). */
+const SUB_OTROS='Otros';
+function esSubOtros(p){return !p.subcategoria||_norm(p.subcategoria)==='otros';}
 function getCategoriasConSub(prods) {
-    const m = {}; prods.forEach(p => { if(!p.categoria)return; if(!m[p.categoria])m[p.categoria]=new Set(); if(p.subcategoria)m[p.categoria].add(p.subcategoria); }); return m;
+    const m = {}, sinSub = {};
+    prods.forEach(p => { if(!p.categoria)return; if(!m[p.categoria])m[p.categoria]=new Set(); if(p.subcategoria&&!esSubOtros(p))m[p.categoria].add(p.subcategoria); else if(esSubOtros(p))sinSub[p.categoria]=true; });
+    Object.keys(m).forEach(c => { if(m[c].size&&sinSub[c])m[c].add(SUB_OTROS); });
+    return m;
 }
 
 function _norm(s){return(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
@@ -255,7 +265,7 @@ function aplicarFiltros() {
     if (categoriaActual === 'Populares') r = r.filter(p => p.popular === true);
     else if (categoriaActual === 'Ofertas') r = r.filter(p => (p.descuento||0) > 0);
     else if (categoriaActual !== 'Todos') r = r.filter(p => p.categoria === categoriaActual);
-    if (subcategoriaActual) r = r.filter(p => p.subcategoria === subcategoriaActual);
+    if (subcategoriaActual) r = r.filter(p => subcategoriaActual===SUB_OTROS ? esSubOtros(p) : p.subcategoria === subcategoriaActual);
     if (busquedaTexto) { r=r.filter(p=>_searchScore(busquedaTexto,p)>0); }
     r.sort((a,b)=>{
         /* Por el nombre que ve el cliente: el interno ("-Del Olivo- AC OLIVA...") dejaba la lista desordenada a la vista */
@@ -333,7 +343,7 @@ function renderCategoryFilters(mapa) {
         container.appendChild(ofBtn);
     }
     Object.keys(mapa).sort((a,b)=>{const yA=a.toUpperCase().startsWith('YERBA')?1:0;const yB=b.toUpperCase().startsWith('YERBA')?1:0;if(yA!==yB)return yA-yB;return a.localeCompare(b);}).forEach(cat => {
-        const subs = [...mapa[cat]].sort();
+        const subs = [...mapa[cat]].sort((a,b)=>(a===SUB_OTROS)-(b===SUB_OTROS)||a.localeCompare(b,'es'));
         const wrapper = document.createElement('div'); wrapper.className = 'filter-group';
         const catBtn = document.createElement('button'); catBtn.className = 'filter-btn'; huBotonCategoria(catBtn,cat,huIconoCategoria(cat),nIc++); catBtn.dataset.cat = cat;
         const subRow = document.createElement('div'); subRow.className = 'sub-filters-row';
