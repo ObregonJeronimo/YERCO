@@ -825,3 +825,15 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--h-ink); }
     .seg-cam { top: -14px; }
     @keyframes segCamina { 0% { left: 0; } 50% { left: calc(100% - 30px); } 100% { left: 0; } }
 }
+
+/* Sellos de producto (app.js, sellosHtml): etiquetas propias de Yerco, no logos oficiales.
+   En la tarjeta van abajo a la izquierda, apilados (abajo a la derecha esta "Sin stock");
+   en la ventana del producto, en fila debajo del nombre. */
+.product-image .sellos { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 62%; pointer-events: none; }
+.sello { display: inline-flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, .94); color: var(--h-ink); border: 1px solid color-mix(in srgb, var(--sc) 35%, #fff); border-radius: 999px; padding: 2px 8px 2px 6px; font-size: .66rem; font-weight: 700; line-height: 1.35; white-space: nowrap; box-shadow: 0 1px 3px rgba(22, 48, 32, .12); }
+.sello::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sc); flex: 0 0 auto; }
+.sello-mas::before { display: none; }
+.sello-mas { padding: 2px 7px; color: var(--h-muted); }
+.sellos-todos { display: flex; flex-wrap: wrap; gap: 6px; margin: -.3rem 0 .8rem; }
+.sellos-todos .sello { font-size: .76rem; padding: 3px 10px 3px 8px; }
+@media (max-width: 480px) { .product-image .sellos { left: 6px; bottom: 6px; } .sello { font-size: .6rem; padding: 1px 7px 1px 5px; } }

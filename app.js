@@ -59,7 +59,7 @@ let paginaActual = 1;
 
 document.addEventListener('DOMContentLoaded', () => {
     initNavbar(); initParticles(); initContactForm(); initCart(); initFooterAnio(); huCinta();
-    loadProductsFromFirebase(); initScrollAnimations(); initAutoScrollProductos();
+    loadProductsFromFirebase(); cargarSellosTienda(); initScrollAnimations(); initAutoScrollProductos();
     /* Botón atrás/adelante del navegador: abrir o cerrar el producto según la URL */
     window.addEventListener('popstate', () => {
         const path=window.location.pathname;
@@ -156,12 +156,37 @@ function initContactForm() {
     form.addEventListener('submit', (e) => { e.preventDefault(); const n=document.getElementById('nombre').value.trim(),em=document.getElementById('email').value.trim(),m=document.getElementById('mensaje').value.trim(); const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s; const msg='Hola! Mi nombre es *'+cap(n)+'*, tengo una consulta:\n\n'+cap(m)+'\n\nMi mail es: '+em; window.open('https://wa.me/'+WHATSAPP_NUMBER+'?text='+encodeURIComponent(msg),'_blank'); form.reset(); if(document.getElementById('chatFloatBox'))document.getElementById('chatFloatBox').classList.remove('show'); if(document.getElementById('chatFloatBtn'))document.getElementById('chatFloatBtn').classList.remove('hide'); });
 }
 
+/* ===== SELLOS DE PRODUCTO =====
+   "Sin TACC", "Apto vegano"... sobre la foto (pedido de Joaco). Se marcan en el panel
+   (admin-sellos.js) y quedan en el producto como `sellos`. Son etiquetas propias de Yerco, no
+   los logos oficiales. SELLOS_BASE es gemela de la de admin-sellos.js; los que se crean desde
+   el panel vienen de config/sellos. */
+const SELLOS_BASE=[{id:'sinTacc',nombre:'Sin TACC',color:'#B7791F'},{id:'vegano',nombre:'Apto vegano',color:'#2C7342'},{id:'sinAzucar',nombre:'Sin azúcar',color:'#2F6FA6'},{id:'keto',nombre:'Apto keto',color:'#7A5BA6'},{id:'kosher',nombre:'Kosher',color:'#1F3A5F'}];
+let _sellosPorId={};SELLOS_BASE.forEach(x=>{_sellosPorId[x.id]=x;});
+function cargarSellosTienda(){
+    if(typeof db==='undefined')return;
+    db.collection('config').doc('sellos').get().then(s=>{
+        const extra=s.exists&&Array.isArray(s.data().lista)?s.data().lista.filter(x=>x&&x.id&&x.nombre):[];
+        if(!extra.length)return;
+        extra.forEach(x=>{if(!_sellosPorId[x.id])_sellosPorId[x.id]=x;});
+        if(productos.some(p=>(p.sellos||[]).some(id=>extra.some(x=>x.id===id))))aplicarFiltros();
+    }).catch(()=>{});
+}
+/* En la tarjeta entran hasta 2 y "+N"; en la ventana del producto, todos */
+function sellosHtml(p,todos){
+    const ls=(p.sellos||[]).map(id=>_sellosPorId[id]).filter(Boolean);
+    if(!ls.length)return '';
+    const ver=todos?ls:ls.slice(0,2);
+    return '<div class="sellos'+(todos?' sellos-todos':'')+'">'+ver.map(x=>'<span class="sello" style="--sc:'+esc(x.color||'#475569')+'">'+esc(x.nombre)+'</span>').join('')+
+        (ls.length>ver.length?'<span class="sello sello-mas" title="'+esc(ls.slice(2).map(x=>x.nombre).join(', '))+'">+'+(ls.length-ver.length)+'</span>':'')+'</div>';
+}
+
 async function loadProductsFromFirebase(retries) {
     if (retries === undefined) retries = 2;
     const loading = document.getElementById('productsLoading'); if (loading) loading.classList.add('show');
     try {
         const snap = await db.collection('productos').get();
-        const _todos = snap.docs.map(d => { const r=d.data(); return { id:d.id, nombre:r.nombre||'', nombreMostrado:r.nombreMostrado||null, gramaje:r.gramaje||null, gramajePadreId:r.gramajePadreId||null, grupoId:r.grupoId||null, grupoPrincipal:r.grupoPrincipal===true, grupoMascara:r.grupoMascara||null, grupoOrden:(typeof r.grupoOrden==='number'?r.grupoOrden:999), slug:r.slug||null, precio:r.precio||0, descuento:Math.min(100,Math.max(0,r.descuento||0)), stock:r.stock||0, categoria:r.categoria||'', subcategoria:r.subcategoria||null, imagen:r.imagen||null, descripcion:r.descripcion||r.nombre||'', popular:r.popular||false, oculto:r.oculto===true, valoresNutricionales:r.valoresNutricionales||'', imagenesExtra:r.imagenesExtra||[] }; });
+        const _todos = snap.docs.map(d => { const r=d.data(); return { id:d.id, nombre:r.nombre||'', nombreMostrado:r.nombreMostrado||null, gramaje:r.gramaje||null, gramajePadreId:r.gramajePadreId||null, grupoId:r.grupoId||null, grupoPrincipal:r.grupoPrincipal===true, grupoMascara:r.grupoMascara||null, grupoOrden:(typeof r.grupoOrden==='number'?r.grupoOrden:999), slug:r.slug||null, sellos:Array.isArray(r.sellos)?r.sellos:[], precio:r.precio||0, descuento:Math.min(100,Math.max(0,r.descuento||0)), stock:r.stock||0, categoria:r.categoria||'', subcategoria:r.subcategoria||null, imagen:r.imagen||null, descripcion:r.descripcion||r.nombre||'', popular:r.popular||false, oculto:r.oculto===true, valoresNutricionales:r.valoresNutricionales||'', imagenesExtra:r.imagenesExtra||[] }; });
         /* Capturar la estructura de los grupos ANTES de filtrar ocultos, para saber el orden
            del principal aunque esté oculto (necesario para elegir la cara del grupo). */
         _gruposMeta = {};
@@ -481,6 +506,7 @@ function renderProducts(list) {
         return '<article class="product-card" data-id="'+p.id+'"'+(p.grupoId?' data-grupo="'+p.grupoId+'" data-selected="'+p.id+'"':'')+'>' +
             '<div class="product-image" onclick="openProductDetailModal(\''+p.id+'\')" style="cursor:pointer">' +
             badgeDesc +
+            sellosHtml(p) +
             '<div class="img-skeleton"></div>' +
             '<img src="'+esc(img)+'" alt="'+esc(nombreDisplay)+'" loading="lazy" decoding="async" onload="this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;}else{this.src=\'img/default-product.jpg\';}this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" data-orig="'+esc(p.imagen||'')+'" style="opacity:0;transition:opacity 0.3s">' +
             (noStock?'<span class="product-stock out">Sin stock</span>':'') +
@@ -916,7 +942,7 @@ function openProductDetailModal(id){
         '<div class="pdm-carousel">'+imgsHtml+carouselNav+'</div>'+
         '<div class="pdm-info">'+
         '<div class="pdm-cat">'+esc(p.categoria||'')+(p.subcategoria?' &middot; '+esc(p.subcategoria):'')+'</div>'+
-        '<h2 class="pdm-name">'+esc(nombreDisplay)+'</h2>'+
+        '<h2 class="pdm-name">'+esc(nombreDisplay)+'</h2>'+sellosHtml(p,true)+
         precioRowHtml+
         pdmGramajeHtml+
         pdmGrupoHtml+
