@@ -420,6 +420,7 @@
 .pt-guardar-bar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:1rem;background:var(--bg);border-top:1px solid var(--border);padding:0.75rem 0;margin-top:0.5rem;z-index:5}.pt-guardar-bar span{font-size:0.85rem;color:var(--text-dim)}.pt-guardar-bar.sucio span{color:var(--warning);font-weight:700}
 .kanban-copiar{margin-left:auto;background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.35);color:#fff;border-radius:6px;padding:3px 9px;font-family:var(--font);font-size:0.75rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}.kanban-copiar:hover{background:rgba(0,0,0,0.35)}
 .sellos-pick{display:flex;flex-wrap:wrap;gap:0.4rem}.sello-chip{display:inline-flex;align-items:center;gap:0.35rem;background:var(--bg-input);border:1.5px solid var(--border);color:var(--text-dim);border-radius:16px;padding:0.35rem 0.75rem;font-family:var(--font);font-size:0.82rem;font-weight:600;cursor:pointer}.sello-chip:hover{border-color:var(--sc,var(--accent))}.sello-chip.on{border-color:var(--sc);color:#fff;background:var(--sc)}.sello-chip.sello-nuevo{border-style:dashed}
+.kcard-pts{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-top:0.45rem;padding:0.4rem 0.5rem;background:rgba(167,139,250,0.1);border:1px solid rgba(167,139,250,0.35);border-radius:6px;font-size:0.72rem;color:#c4b5fd}.kcard-pts button{background:#5FA87A;border:none;color:#fff;border-radius:5px;padding:3px 8px;font-family:var(--font);font-size:0.72rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}.kcard-pts button:hover{background:#4e9269}
     </style>
 <!-- cache bust -->
 </head>
@@ -3464,6 +3465,12 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     cards+='<button onclick="event.stopPropagation();deletePedido(\''+p.docId+'\','+String(p.numero||0)+')" style="background:none;border:none;color:#f56c6c;cursor:pointer;padding:0 2px;font-size:0.85rem;opacity:0.7" title="Eliminar"><i class="bi bi-trash"></i></button>';
                     cards+=badge;
                     cards+='</div>';
+                    /* Pedido web de un cliente con cuenta, ya pasado a venta, sin entregar: sus puntos
+                       se suman recien en "Entregado" (puntosEstadoPedido). Al convertirlo en venta queda
+                       "Confirmado" y nadie lo movia, asi que ningun pedido web sumaba puntos (30/11). */
+                    if(p.clienteAuthUid&&p.ventaId&&(p.estado||'pendiente')!=='entregado'){
+                        cards+='<div class="kcard-pts"><span><i class="bi bi-stars"></i> Sus puntos se suman cuando lo marques Entregado</span><button type="button" onclick="event.stopPropagation();marcarEntregadoPedido(\''+p.docId+'\')"><i class="bi bi-bag-check"></i> Marcar entregado</button></div>';
+                    }
                     cards+='</div>';
                 });
                 zone.innerHTML=cards;
@@ -3554,6 +3561,17 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             }catch(e){showAdminToast('Error: '+e.message,'error');}
         }
 
+        async function marcarEntregadoPedido(docId){
+            const p=pedidosData.find(x=>x.docId===docId);if(!p)return;
+            if(!await pedirConfirmacion('¿El pedido #'+nroPed(p.numero||0)+' de '+(p.clienteWeb||p.cliente||'este cliente')+' ya se entregó? Se le suman los puntos de la compra (si la venta está en "Pagó").',{titulo:'Marcar entregado'}))return;
+            try{
+                await db.collection('pedidos').doc(docId).update({estado:'entregado',actualizadoEn:firebase.firestore.FieldValue.serverTimestamp()});
+                p.estado='entregado';
+                if(typeof logAction==='function')logAction('editar','Pedido #'+nroPed(p.numero||0)+' marcado entregado',p.clienteWeb||p.cliente||'');
+                showAdminToast('Pedido #'+nroPed(p.numero||0)+' entregado','success');
+                renderPedidos();
+            }catch(e){showAdminToast('No se pudo marcar: '+e.message,'error');}
+        }
         function openEstadoPedidoModal(docId){
             const p=pedidosData.find(x=>x.docId===docId);
             if(!p)return;
