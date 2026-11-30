@@ -337,7 +337,10 @@
             .kanban-col { display: none; }
             .kanban-col.kmactive { display: block; }
             .kanban-col-header { display: none; }
+            /* En el celular el encabezado de columna no se ve: el "Copiar todo" va arriba de la lista */
+            .kanban-copiar-movil { display: flex !important; width: 100%; justify-content: center; margin: 0 0 0.5rem; padding: 0.55rem; background: var(--bg-input); border-color: var(--border); color: var(--text); font-size: 0.85rem; }
         }
+        .kanban-copiar.kanban-copiar-movil { display: none; }
         .kcard-top { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
         .kcard-nro { font-size: 0.72rem; color: var(--accent-light); font-family: var(--mono); font-weight: 700; }
         .kcard-cliente { font-size: 0.82rem; font-weight: 600; color: var(--text-main); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -415,6 +418,7 @@
 .pt-ejemplo{display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;background:var(--bg-input);border-radius:10px;padding:0.75rem 0.9rem;font-size:0.9rem}.pt-ejemplo .pt-ej-paso{display:flex;flex-direction:column}.pt-ejemplo .pt-ej-paso small{font-size:0.72rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.5px}.pt-ejemplo .pt-ej-paso b{font-size:1.05rem}.pt-ejemplo .pt-ej-paso input{width:110px;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--mono);font-weight:700;padding:0.2rem 0.45rem}.pt-ejemplo>i{color:var(--text-dim)}.pt-ej-pct{margin-left:auto;background:var(--accent-bg);color:var(--accent-light);border-radius:14px;padding:0.25rem 0.7rem;font-weight:700;font-size:0.85rem}
 .pt-nota{font-size:0.8rem;color:var(--text-dim);margin:0.75rem 0 0}
 .pt-guardar-bar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:1rem;background:var(--bg);border-top:1px solid var(--border);padding:0.75rem 0;margin-top:0.5rem;z-index:5}.pt-guardar-bar span{font-size:0.85rem;color:var(--text-dim)}.pt-guardar-bar.sucio span{color:var(--warning);font-weight:700}
+.kanban-copiar{margin-left:auto;background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.35);color:#fff;border-radius:6px;padding:3px 9px;font-family:var(--font);font-size:0.75rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}.kanban-copiar:hover{background:rgba(0,0,0,0.35)}
     </style>
 <!-- cache bust -->
 </head>
@@ -597,7 +601,9 @@
           <div class="kanban-col-header" style="background:#e6a817">
             <i class="bi bi-clock"></i> Pendiente
             <span class="kanban-count" id="kcount-pendiente">0</span>
+            <button type="button" class="kanban-copiar" onclick="copiarTodoPendientes()" title="Copiar los productos de todos los pedidos pendientes, sumando los repetidos"><i class="bi bi-clipboard-plus"></i> Copiar todo</button>
           </div>
+          <button type="button" class="kanban-copiar kanban-copiar-movil" onclick="copiarTodoPendientes()"><i class="bi bi-clipboard-plus"></i> Copiar todo lo pendiente</button>
           <div class="kanban-drop-zone" id="kdrop-pendiente" ondragover="kanbanDragOver(event)" ondrop="kanbanDrop(event,'pendiente')" ondragleave="kanbanDragLeave(event)"></div>
         </div>
         <div class="kanban-col" id="kanban-confirmado">
@@ -3162,8 +3168,9 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             if(!v){showAdminToast('No se encontro '+_queCosa,'error');return;}
             var lineas=_lineasProductosVenta(v);
             if(!lineas.length){showAdminToast((esPedido?'Este pedido':'Esta venta')+' no tiene productos','info');return;}
-            var txt=lineas.join('\n');
-            var aviso=lineas.length+' producto'+(lineas.length!==1?'s':'')+' copiado'+(lineas.length!==1?'s':'');
+            await _alPortapapeles(lineas.join('\n'),lineas.length+' producto'+(lineas.length!==1?'s':'')+' copiado'+(lineas.length!==1?'s':''));
+        }
+        async function _alPortapapeles(txt,aviso){
             try{
                 await navigator.clipboard.writeText(txt);
                 showAdminToast(aviso,'success');
@@ -3178,6 +3185,31 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                 catch(e2){ showAdminToast('No se pudo copiar al portapapeles','error'); }
                 ta.remove();
             }
+        }
+        /* "Copiar todo" de la columna Pendiente (pedido de Joaco): los productos de TODOS los
+           pedidos pendientes en una sola lista para mandarle al proveedor. El mismo producto en
+           varios pedidos sale una sola vez con las cantidades sumadas. Se junta por id del
+           producto (no por nombre: dos clientes pueden tener el mismo producto con nombres
+           viejos distintos) y se muestra el nombre del catalogo, como el copiado por pedido.
+           Los canjes con puntos entran: tambien hay que comprarlos. */
+        async function copiarTodoPendientes(){
+            var pend=((typeof pedidosData!=='undefined'&&pedidosData)||[]).filter(function(p){return (p.estado||'pendiente')==='pendiente';});
+            if(!pend.length){showAdminToast('No hay pedidos pendientes','info');return;}
+            var cat=(typeof allProducts!=='undefined'&&allProducts)?allProducts:[];
+            var porClave={},claves=[];
+            pend.forEach(function(p){(p.items||[]).forEach(function(i){
+                var prod=cat.find(function(x){return x.id===i.id;});
+                var nombre=(((prod&&prod.nombre)||i.nombre)||'').trim();
+                if(!nombre)return;
+                var k=i.id||('n:'+nombre.toLowerCase());
+                if(!porClave[k]){porClave[k]={nombre:nombre,cant:0};claves.push(k);}
+                porClave[k].cant+=Number(i.cantidad||1);
+            });});
+            if(!claves.length){showAdminToast('Los pedidos pendientes no tienen productos','info');return;}
+            var lineas=claves.map(function(k){return porClave[k];})
+                .sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');})
+                .map(function(x){return x.nombre+' ('+x.cant+')';});
+            await _alPortapapeles(lineas.join('\n'),lineas.length+' producto'+(lineas.length!==1?'s':'')+' de '+pend.length+' pedido'+(pend.length!==1?'s':'')+' copiados');
         }
 
         /* Atajo con nombre propio para los botones de Pedidos. */
