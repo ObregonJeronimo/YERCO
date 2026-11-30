@@ -5,6 +5,13 @@
 Árbol: `main`, todo commiteado y pusheado (ver `git log -1`), salvo `publicaciones/` (el reel,
 fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 
+**▶ PRÓXIMO PASO (30/11):** el regalo de 100 puntos YA se repartió (52 clientes con saldo).
+Falta: push + revisar en yerco.ar la sección Puntos rehecha (Resumen con "De dónde salen esos
+puntos" y tabla de Clientes con columnas Tiene / Por compras / Regalados / Usó / Vence; el regalo se
+separa de las compras leyendo `movs/bono_bienvenida` de cada cuenta). Confirmar que Joaco usa
+"Marcar entregado". El permiso de la sesión bloquea `firebase deploy`, `git push` y leer
+producción con la CLI: darle el comando al usuario para que lo corra con ▶.
+
 ### ▶ EN CURSO (30/11) — Lista de Joaco + "no funcionan los puntos"
 
 **Lista de Joaco (30/11), hecha en código y probada en local / emulador:**
@@ -26,7 +33,7 @@ fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 **"No funcionan los puntos" — RESUELTO (30/11):** funcionaban; los pedidos web no sumaban porque
 quedan en "Confirmado" al pasarlos a venta y nadie los marcaba "Entregado" (la regla que pidió el
 dueño). Se agregó en cada tarjeta de pedido web ya convertido el aviso + botón "Marcar entregado"
-(commit 81e7d5b; push pendiente si no se hizo). Pedido #75: se le restaron los 34 puntos manuales
+(commit 81e7d5b, pusheado). Pedido #75: se le restaron los 34 puntos manuales
 de Joaco y se marcó entregado -> la función le acreditó 34 automáticos (saldo igual, sin doble).
 Diagnóstico de solo lectura: `node functions/diag-puntos.js` (local, no se commitea ni despliega).
 Prueba completa: `functions/test/prueba-puntos.js` (37 casos en el emulador, ver cabecera).

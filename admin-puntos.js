@@ -66,6 +66,7 @@ async function loadPuntos() {
     _ptPremios = premS.docs.map(d => Object.assign({ id: d.id }, d.data()))
       .sort((a, b) => (a.puntos || 0) - (b.puntos || 0));
     _ptSaldos = salS.docs.map(d => Object.assign({ uid: d.id }, d.data()));
+    await ptCargarBonos(_ptSaldos);
     _ptClientes = {};
     cliS.docs.forEach(d => { _ptClientes[d.id] = d.data(); });
     if (typeof allProducts !== 'undefined' && !allProducts.length && typeof loadProducts === 'function') {
@@ -81,6 +82,27 @@ async function loadPuntos() {
   ptRenderPremios();
   ptRenderClientes();
   ptTab(_ptTab);
+}
+
+/* ganadoTotal suma compras Y el regalo de bienvenida: para separarlos se lee el movimiento fijo
+   bono_bienvenida de cada cuenta (una lectura por cuenta, en paralelo) */
+async function ptCargarBonos(lista) {
+  await Promise.all(lista.map(s => db.collection('puntos').doc(s.uid).collection('movs').doc('bono_bienvenida').get()
+    .then(m => { s.bono = m.exists ? (Number(m.data().puntos) || 0) : 0; })
+    .catch(() => { s.bono = 0; })));
+}
+
+/* De donde salen los puntos de una cuenta: saldo = compras + regalos - usados - vencidos */
+function ptDesglose(s) {
+  const bono = Number(s.bono) || 0;
+  const aMano = Number(s.ajustadoTotal) || 0;
+  return {
+    compras: (Number(s.ganadoTotal) || 0) - bono,
+    bono, aMano,
+    regalos: bono + aMano,
+    usado: Number(s.usadoTotal) || 0,
+    vencido: Number(s.vencidoTotal) || 0,
+  };
 }
 
 function ptTab(t) {
@@ -105,25 +127,32 @@ function ptRenderResumen() {
   const cont = document.getElementById('ptPanelResumen');
   if (!cont) return;
   const cfg = _ptCfg;
-  let circulacion = 0, conSaldo = 0, ganado = 0, usado = 0, vencido = 0;
+  let saldo = 0, conSaldo = 0;
+  const t = { compras: 0, bono: 0, aMano: 0, usado: 0, vencido: 0 };
   _ptSaldos.forEach(s => {
     const sal = Number(s.saldo) || 0;
-    if (sal > 0) { circulacion += sal; conSaldo++; }
-    ganado += Number(s.ganadoTotal) || 0;
-    usado += Number(s.usadoTotal) || 0;
-    vencido += Number(s.vencidoTotal) || 0;
+    saldo += sal;
+    if (sal > 0) conSaldo++;
+    const d = ptDesglose(s);
+    Object.keys(t).forEach(k => { t[k] += d[k]; });
   });
   const tile = (tit, val, sub, color) => '<div class="pt-tile"><div class="pt-tile-tit">' + tit + '</div><strong style="color:' + (color || 'var(--accent-light)') + '">' + val + '</strong>' + (sub ? '<div class="pt-tile-sub">' + sub + '</div>' : '') + '</div>';
+  const fila = (signo, txt, pts, ayuda, cls) => '<div class="pt-cuenta-fila' + (cls ? ' ' + cls : '') + '"><span class="pt-cuenta-signo">' + signo + '</span><span class="pt-cuenta-txt">' + txt + (ayuda ? '<small>' + ayuda + '</small>' : '') + '</span><span class="pt-cuenta-num">' + ptPts(pts) + '</span></div>';
   const top = _ptSaldos.filter(s => (Number(s.saldo) || 0) > 0).sort((a, b) => b.saldo - a.saldo).slice(0, 8);
   cont.innerHTML =
     '<div class="pt-tiles">' +
-      tile('Puntos sin usar', ptPts(circulacion), conSaldo + ' cliente' + (conSaldo === 1 ? '' : 's') + ' con saldo') +
-      tile('Valen en descuentos', ptPesos(circulacion * cfg.valorPunto), 'lo que el negocio debe hoy', 'var(--warning)') +
-      tile('Ganados', ptPts(ganado), 'desde que arrancó') +
-      tile('Usados', ptPts(usado), 'descuentos y canjes', '#67c23a') +
-      tile('Vencidos', ptPts(vencido), cfg.mesesVencimiento ? cfg.mesesVencimiento + ' meses sin comprar' : 'no vencen', 'var(--text-dim)') +
+      tile('Puntos que tienen los clientes', ptPts(saldo) + ' pts', conSaldo + ' cliente' + (conSaldo === 1 ? '' : 's') + ' con puntos') +
+      tile('Si los usaran todos', ptPesos(saldo * cfg.valorPunto), 'de descuento en total (cada punto vale ' + ptPesos(cfg.valorPunto) + ')', 'var(--warning)') +
     '</div>' +
-    '<div class="card pt-explica">' + ptTextoReglas(cfg) + '</div>' +
+    '<div class="card pt-cuenta"><h4 class="pt-h4" style="margin-top:0">De dónde salen esos puntos</h4>' +
+      fila('+', 'Por compras', t.compras, 'ventas en "Pagó" (y el pedido web "Entregado")') +
+      fila('+', 'Regalo de bienvenida', t.bono, cfg.bonoBienvenida ? ptPts(cfg.bonoBienvenida) + ' por cuenta, una sola vez' : 'apagado') +
+      (t.aMano ? fila(t.aMano > 0 ? '+' : '−', 'Cargados a mano', Math.abs(t.aMano), 'desde la ficha de cada cliente') : '') +
+      fila('−', 'Usados', t.usado, 'en descuentos y canjes') +
+      fila('−', 'Vencidos', t.vencido, cfg.mesesVencimiento ? 'por pasar ' + cfg.mesesVencimiento + ' meses sin comprar' : 'no vencen') +
+      fila('=', 'Tienen hoy', saldo, '', 'total') +
+    '</div>' +
+    '<div class="card pt-explica"><h4 class="pt-h4" style="margin-top:0">Cómo funciona</h4>' + ptTextoReglas(cfg) + '</div>' +
     (top.length
       ? '<h4 class="pt-h4">Más puntos acumulados</h4><div class="hist-list">' + top.map(s =>
           '<div class="pt-fila" onclick="ptAbrirCliente(\'' + esc(s.uid) + '\')"><span>' + esc(ptNombreCliente(s.uid)) + '</span><span class="pt-fila-num">' + ptPts(s.saldo) + ' pts <small>' + ptPesos(s.saldo * cfg.valorPunto) + '</small></span></div>').join('') + '</div>'
@@ -140,6 +169,7 @@ function ptTextoReglas(cfg) {
     '<div><b>Ejemplo:</b> una compra de ' + ptPesos(ej) + ' suma ' + ptPts(ejPts) + ' puntos = ' + ptPesos(ejPts * cfg.valorPunto) + ' de descuento en la próxima.</div>' +
     '<div><b>Para usarlos</b> necesitan ' + ptPts(cfg.minimoParaUsar) + ' puntos como mínimo, y cubren hasta el ' + cfg.topePorcentaje + '% de los productos de una compra' + (cfg.combinarConCupon ? '' : ' (no se combinan con cupones)') + '.</div>' +
     '<div><b>Vencen</b> ' + (cfg.mesesVencimiento ? 'si pasan ' + cfg.mesesVencimiento + ' meses sin comprar.' : 'nunca.') + '</div>' +
+    (cfg.bonoBienvenida ? '<div><b>De regalo</b> reciben ' + ptPts(cfg.bonoBienvenida) + ' puntos (' + ptPesos(cfg.bonoBienvenida * cfg.valorPunto) + ') al crear la cuenta.</div>' : '') +
   '</div>';
 }
 
@@ -474,22 +504,25 @@ function ptRenderClientes() {
     });
   }
   lista.sort(orden === 'nombre' ? (a, b) => ptNombreCliente(a.uid).localeCompare(ptNombreCliente(b.uid), 'es')
-    : orden === 'ganado' ? (a, b) => (b.ganadoTotal || 0) - (a.ganadoTotal || 0)
+    : orden === 'ganado' ? (a, b) => ptDesglose(b).compras - ptDesglose(a).compras
     : (a, b) => (b.saldo || 0) - (a.saldo || 0));
   if (!lista.length) {
     cont.innerHTML = '<div class="empty-state" style="padding:2rem"><p>' + (q ? 'Sin resultados' : 'Todavía nadie tiene puntos. Buscá un cliente para regalarle puntos a mano.') + '</p></div>';
     return;
   }
-  cont.innerHTML = '<div class="pt-tabla-wrap"><table class="pt-tabla"><thead><tr><th>Cliente</th><th>Saldo</th><th>Ganó</th><th>Usó</th><th>Vence</th></tr></thead><tbody>' +
+  cont.innerHTML = '<div class="pt-tabla-wrap"><table class="pt-tabla"><thead><tr><th>Cliente</th><th class="pt-num">Tiene</th><th class="pt-num">Por compras</th><th class="pt-num">Regalados</th><th class="pt-num">Usó</th><th class="pt-num">Vence</th></tr></thead><tbody>' +
     lista.slice(0, 300).map(s => {
       const c = _ptClientes[s.uid] || {};
       const v = ptVence(s);
+      const d = ptDesglose(s);
       const pronto = v && (v - Date.now()) < 30 * 86400000;
-      return '<tr onclick="ptAbrirCliente(\'' + esc(s.uid) + '\')"><td><b>' + esc(ptNombreCliente(s.uid)) + '</b>' + (c.email ? '<br><small>' + esc(c.email) + '</small>' : '') + '</td>' +
-        '<td class="pt-num"><b>' + ptPts(s.saldo) + '</b><br><small>' + ptPesos((s.saldo || 0) * _ptCfg.valorPunto) + '</small></td>' +
-        '<td class="pt-num">' + ptPts(s.ganadoTotal) + '</td><td class="pt-num">' + ptPts(s.usadoTotal) + '</td>' +
-        '<td' + (pronto ? ' style="color:var(--warning);font-weight:700"' : '') + '>' + (v ? v.toLocaleDateString('es-AR') : '-') + '</td></tr>';
-    }).join('') + '</tbody></table></div>';
+      const cero = n => n ? ptPts(n) : '<span class="pt-cero">-</span>';
+      return '<tr onclick="ptAbrirCliente(\'' + esc(s.uid) + '\')"><td><b>' + esc(ptNombreCliente(s.uid)) + '</b>' + (c.email ? '<small>' + esc(c.email) + '</small>' : '') + '</td>' +
+        '<td class="pt-num"><b>' + ptPts(s.saldo) + '</b><small>' + ptPesos((s.saldo || 0) * _ptCfg.valorPunto) + '</small></td>' +
+        '<td class="pt-num">' + cero(d.compras) + '</td><td class="pt-num">' + cero(d.regalos) + '</td><td class="pt-num">' + cero(d.usado) + '</td>' +
+        '<td class="pt-num"' + (pronto ? ' style="color:var(--warning);font-weight:700"' : '') + '>' + (v ? v.toLocaleDateString('es-AR') : '-') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<p class="pt-vacio">"Regalados" suma el regalo de bienvenida y los puntos cargados a mano. Tiene = por compras + regalados - usó - vencidos.</p>';
 }
 
 const PT_TIPOS = {
@@ -516,7 +549,8 @@ async function ptAbrirCliente(uid) {
   const v = ptVence(s);
   document.getElementById('ptCliSaldo').innerHTML = '<div class="pt-tiles" style="margin:0">' +
     '<div class="pt-tile"><div class="pt-tile-tit">Saldo</div><strong>' + ptPts(s.saldo) + '</strong><div class="pt-tile-sub">' + ptPesos((s.saldo || 0) * _ptCfg.valorPunto) + '</div></div>' +
-    '<div class="pt-tile"><div class="pt-tile-tit">Ganó</div><strong style="color:#67c23a">' + ptPts(s.ganadoTotal) + '</strong></div>' +
+    '<div class="pt-tile"><div class="pt-tile-tit">Por compras</div><strong style="color:#67c23a">' + ptPts(ptDesglose(s).compras) + '</strong></div>' +
+    '<div class="pt-tile"><div class="pt-tile-tit">Regalados</div><strong>' + ptPts(ptDesglose(s).regalos) + '</strong></div>' +
     '<div class="pt-tile"><div class="pt-tile-tit">Usó</div><strong>' + ptPts(s.usadoTotal) + '</strong></div>' +
     '<div class="pt-tile"><div class="pt-tile-tit">Vence</div><strong style="font-size:1rem">' + (v ? v.toLocaleDateString('es-AR') : '-') + '</strong></div></div>';
   document.getElementById('ptAjPuntos').value = '';
@@ -565,7 +599,8 @@ async function ptAjustar(signo) {
     if (typeof logAction === 'function') logAction('editar', 'Puntos de ' + nombre + ': ' + (n > 0 ? '+' : '') + n, motivo);
     showAdminToast('Puntos ajustados', 'success');
     const s = await db.collection('puntos').doc(uid).get();
-    _ptSaldos = _ptSaldos.filter(x => x.uid !== uid).concat(s.exists ? [Object.assign({ uid }, s.data())] : []);
+    const antes = _ptSaldos.find(x => x.uid === uid);
+    _ptSaldos = _ptSaldos.filter(x => x.uid !== uid).concat(s.exists ? [Object.assign({ uid, bono: antes ? antes.bono : 0 }, s.data())] : []);
     ptRenderClientes();
     ptRenderResumen();
     ptAbrirCliente(uid);
