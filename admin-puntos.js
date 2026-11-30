@@ -146,7 +146,7 @@ function ptRenderResumen() {
     '</div>' +
     '<div class="card pt-cuenta"><h4 class="pt-h4" style="margin-top:0">De dónde salen esos puntos</h4>' +
       fila('+', 'Por compras', t.compras, 'ventas en "Pagó" (y el pedido web "Entregado")') +
-      fila('+', 'Regalo de bienvenida', t.bono, cfg.bonoBienvenida ? ptPts(cfg.bonoBienvenida) + ' por cuenta, una sola vez' : 'apagado') +
+      (t.bono || cfg.bonoBienvenida ? fila('+', 'Regalo de bienvenida', t.bono, cfg.bonoBienvenida ? ptPts(cfg.bonoBienvenida) + ' por cuenta, una sola vez' : 'apagado') : '') +
       (t.aMano ? fila(t.aMano > 0 ? '+' : '−', 'Cargados a mano', Math.abs(t.aMano), 'desde la ficha de cada cliente') : '') +
       fila('−', 'Usados', t.usado, 'en descuentos y canjes') +
       fila('−', 'Vencidos', t.vencido, cfg.mesesVencimiento ? 'por pasar ' + cfg.mesesVencimiento + ' meses sin comprar' : 'no vencen') +

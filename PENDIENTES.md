@@ -5,12 +5,17 @@
 Árbol: `main`, todo commiteado y pusheado (ver `git log -1`), salvo `publicaciones/` (el reel,
 fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 
-**▶ PRÓXIMO PASO (30/11):** el regalo de 100 puntos YA se repartió (52 clientes con saldo).
-Falta: push + revisar en yerco.ar la sección Puntos rehecha (Resumen con "De dónde salen esos
-puntos" y tabla de Clientes con columnas Tiene / Por compras / Regalados / Usó / Vence; el regalo se
-separa de las compras leyendo `movs/bono_bienvenida` de cada cuenta). Confirmar que Joaco usa
-"Marcar entregado". El permiso de la sesión bloquea `firebase deploy`, `git push` y leer
-producción con la CLI: darle el comando al usuario para que lo corra con ▶.
+**▶ PRÓXIMO PASO (30/11): REINICIO DE PUNTOS** (pedido del dueño: todos a 0, suman solo las
+compras desde hoy; sin regalo de bienvenida). Orden:
+1. `firebase deploy --only functions:puntosVenta,functions:puntosEstadoPedido` (corte en
+   `config/puntosCorte.desde`: ventas creadas antes no dan ni sacan puntos) + `git push`.
+2. Recien despues: `node functions/reinicio-puntos.js --ejecutar` (local, sin commitear; sin
+   `--ejecutar` solo muestra). Copia en `respaldos/` (ignorado por git), pone el corte, regalo a 0
+   y borra puntos/{uid} con sus movs. En seco (30/11): 52 cuentas, 6.361 pts, 60 movs.
+3. Verificar en el panel que Puntos quede en 0 y que Joaco use "Marcar entregado".
+El permiso de la sesión bloquea `firebase deploy` y `git push`: darle el comando al usuario (▶).
+La sección Puntos del panel se rehízo (Resumen "De dónde salen esos puntos"; tabla Tiene / Por
+compras / Regalados / Usó / Vence).
 
 ### ▶ EN CURSO (30/11) — Lista de Joaco + "no funcionan los puntos"
 

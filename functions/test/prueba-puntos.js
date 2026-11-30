@@ -168,6 +168,27 @@ const pedidoBase = (uid, extra) => Object.assign({
   const mb = await db.doc('puntos/n1/movs/bono_bienvenida').get();
   check(mb.exists && mb.data().bono === true, 'deja el movimiento bono_bienvenida (no se puede dar dos veces)');
 
+  console.log('\n== Reinicio: ventas anteriores al corte no suman');
+  await db.doc('config/puntos').update({ bonoBienvenida: 0 });
+  await db.doc('puntos/u5').set({ saldo: 0 });
+  const ayer = new Date(Date.now() - 86400000);
+  await db.doc('config/puntosCorte').set({ desde: new Date() });
+  await db.doc('pedidos/pv').set(pedidoBase('u5', { items: [{ id: 'pa', nombre: 'A', precio: 10000, cantidad: 3 }], estado: 'confirmado', ventaId: 'v20', origen: 'panel' }));
+  await db.doc('ventas/v20').set({ numero: 20, clienteAuthUid: 'u5', total: 30000, envio: 0, pagado: true, pedidoId: 'pv', creadoEn: ayer });
+  await db.doc('ventas/v21').set({ numero: 21, clienteAuthUid: 'u5', total: 15000, envio: 0, pagado: true });
+  await sleep(4000);
+  await db.doc('pedidos/pv').update({ estado: 'entregado' });
+  await db.doc('ventas/v21').update({ total: 18000 });
+  await sleep(5000);
+  check(((await saldo('u5')).saldo || 0) === 0, 'pedido viejo marcado "Entregado" y venta vieja editada -> no suman (' + ((await saldo('u5')).saldo || 0) + ')');
+  await db.doc('ventas/v22').set({ numero: 22, clienteAuthUid: 'u5', total: 12000, envio: 0, pagado: true, creadoEn: admin.firestore.FieldValue.serverTimestamp() });
+  await esperar(async () => (await saldo('u5')).saldo === 12);
+  check((await saldo('u5')).saldo === 12, 'venta nueva despues del corte -> suma 12');
+  await db.doc('ventas/v22').delete();
+  await esperar(async () => ((await saldo('u5')).saldo || 0) === 0);
+  check(((await saldo('u5')).saldo || 0) === 0, 'y si se borra, se quitan (0)');
+  await db.doc('config/puntosCorte').delete();
+
   console.log('\n' + ok + ' bien, ' + mal + ' mal');
   process.exit(mal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

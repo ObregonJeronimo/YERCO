@@ -273,14 +273,29 @@ function ventaFinalizada(venta, pedido) {
   return pedido.estado === 'entregado';
 }
 
+/* Reinicio del programa (30/11, pedido del dueño: todos de 0 y suman solo las compras desde ese
+   dia). `config/puntosCorte.desde`: las ventas creadas antes no dan ni sacan puntos, aunque
+   despues se marque "Entregado" su pedido o se editen. Va en un documento aparte porque el panel
+   guarda config/puntos pisandolo entero. Ventas sin creadoEn (muy viejas) = anteriores. */
+function anteriorAlCorte(venta, corteS) {
+  const desde = corteS && corteS.exists ? corteS.data().desde : null;
+  if (!desde || !desde.toMillis || !venta) return false;
+  const c = venta.creadoEn;
+  if (!c || !c.toMillis) return true;
+  return c.toMillis() < desde.toMillis();
+}
+
 async function ajustarGanado(uid, ventaId, venta) {
   const movRef = refMov(uid, 'venta_' + ventaId);
   await db().runTransaction(async t => {
     const pedRef = venta && venta.pedidoId ? db().collection('pedidos').doc(String(venta.pedidoId)) : null;
-    const [cfgS, movS, pedS] = await t.getAll(refConfig(), movRef, ...(pedRef ? [pedRef] : []));
+    const corteRef = db().collection('config').doc('puntosCorte');
+    const [cfgS, corteS, movS, pedS] = await t.getAll(refConfig(), corteRef, movRef, ...(pedRef ? [pedRef] : []));
     const pedido = pedS && pedS.exists ? pedS.data() : null;
     const cfg = normalizarConfig(cfgS.exists ? cfgS.data() : null);
     const mov = movS.exists ? movS.data() : null;
+    /* Sin movimiento propio = nunca sumo despues del corte: se ignora */
+    if (!mov && anteriorAlCorte(venta, corteS)) return;
     const actual = mov ? Number(mov.puntos) || 0 : 0;
     /* Se congela la relacion $/punto del dia que se acredito: si despues se cambia en la
        config y alguien edita una venta vieja, no se le recalcula con la nueva. */
