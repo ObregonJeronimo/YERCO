@@ -631,3 +631,4 @@ exports.devolverPuntosPedido = puntos.devolverPuntosPedido;
 exports.puntosVenta = puntos.puntosVenta;
 exports.vencerPuntos = puntos.vencerPuntos;
 exports.puntosEstadoPedido = puntos.puntosEstadoPedido;
+exports.bonoBienvenidaAlta = puntos.bonoBienvenidaAlta;

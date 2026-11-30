@@ -288,6 +288,17 @@
       </div>
     </div>
 
+    <!-- REGALO DE BIENVENIDA (app.js, ptCartelBono) -->
+    <div class="pok-overlay" id="bonoOk" style="display:none" role="dialog" aria-modal="true" aria-labelledby="bonoOkTit" onclick="if(event.target===this)cerrarBono()">
+      <div class="pok-box bono-box">
+        <div class="bono-regalo" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="10" y="26" width="44" height="30" rx="4" fill="#C6E57A" stroke="#163020" stroke-width="2.5"/><rect x="6" y="18" width="52" height="11" rx="3" fill="#2C7342" stroke="#163020" stroke-width="2.5"/><path d="M32 18v38" stroke="#163020" stroke-width="2.5"/><path d="M32 18c-4-8-14-10-15-4-1 5 9 5 15 4zM32 18c4-8 14-10 15-4 1 5-9 5-15 4z" fill="#F4F6EC" stroke="#163020" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+        <h3 id="bonoOkTit">¡Gracias por iniciar sesión!</h3>
+        <p id="bonoOkTxt" class="pok-txt"></p>
+        <button type="button" class="pok-wa bono-btn" onclick="cerrarBono();openCuenta('canjear')"><i class="bi bi-gift"></i> Ver qué puedo canjear</button>
+        <div class="pok-acc"><button type="button" onclick="cerrarBono()">Seguir comprando</button></div>
+      </div>
+    </div>
+
     <!-- PEDIDO CONFIRMADO (app.js, mostrarPedidoOk) -->
     <div class="pok-overlay" id="pedidoOk" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pedidoOkTit" onclick="if(event.target===this)cerrarPedidoOk()">
       <div class="pok-box">

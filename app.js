@@ -1755,7 +1755,7 @@ function scrollAnimProductos(){
 
 function toggleCategoryFilters(){const f=document.getElementById('categoryFilters');const btn=document.getElementById('toggleCatsBtn');f.classList.toggle('cat-hidden');if(f.classList.contains('cat-hidden')){btn.innerHTML='<i class="bi bi-funnel"></i> Categorias';}else{btn.innerHTML='<i class="bi bi-funnel-fill"></i> Categorias';}}
 
-window.filterByCategory=filterByCategory;window.filterBySubCategory=filterBySubCategory;window.updateProductQuantity=updateProductQuantity;window.addToCart=addToCart;window.updateCartItemQuantity=updateCartItemQuantity;window.removeFromCart=removeFromCart;window.onSearchInput=onSearchInput;window.toggleSortPrice=toggleSortPrice;window.toggleSortAlfa=toggleSortAlfa;window.goToPage=goToPage;window.toggleCategoryFilters=toggleCategoryFilters;window.openProductDetailModal=openProductDetailModal;window.closeProductDetailModal=closeProductDetailModal;window.pdmCarouselNav=pdmCarouselNav;window.pdmCarouselGoTo=pdmCarouselGoTo;window.refreshProductDetailModal=refreshProductDetailModal;window.clearCart=clearCart;window.openCheckoutModal=openCheckoutModal;window.closeCheckoutModal=closeCheckoutModal;window.setCheckoutEntrega=setCheckoutEntrega;window.confirmCheckout=confirmCheckout;window.onSelectDireccion=onSelectDireccion;window.aplicarCupon=aplicarCupon;window.quitarCupon=quitarCupon;window.authLogin=authLogin;window.onMobilePersonaClick=onMobilePersonaClick;window.authLogout=authLogout;window.toggleUserMenu=toggleUserMenu;window.closeUserMenu=closeUserMenu;window.guardarDatosCliente=guardarDatosCliente;window.openPerfilModal=openPerfilModal;window.closePerfilModal=closePerfilModal;window.switchPerfilTab=switchPerfilTab;window.guardarPerfil=guardarPerfil;window.mostrarFormDir=mostrarFormDir;window.cancelarFormDir=cancelarFormDir;window.guardarDireccion=guardarDireccion;window.eliminarDireccion=eliminarDireccion;window.openHistorialModal=openHistorialModal;window.closeHistorialModal=closeHistorialModal;window.openCuenta=openCuenta;window.closeCuenta=closeCuenta;window.cuentaTab=cuentaTab;window.ptAbrirTienda=ptAbrirTienda;window.ptCerrarTienda=ptCerrarTienda;window.ptCanjear=ptCanjear;window.ptQuitarCanje=ptQuitarCanje;window.ptToggleUsar=ptToggleUsar;window.cerrarPedidoOk=cerrarPedidoOk;window.filterHistPedidos=filterHistPedidos;window.repetirPedido=repetirPedido;
+window.filterByCategory=filterByCategory;window.filterBySubCategory=filterBySubCategory;window.updateProductQuantity=updateProductQuantity;window.addToCart=addToCart;window.updateCartItemQuantity=updateCartItemQuantity;window.removeFromCart=removeFromCart;window.onSearchInput=onSearchInput;window.toggleSortPrice=toggleSortPrice;window.toggleSortAlfa=toggleSortAlfa;window.goToPage=goToPage;window.toggleCategoryFilters=toggleCategoryFilters;window.openProductDetailModal=openProductDetailModal;window.closeProductDetailModal=closeProductDetailModal;window.pdmCarouselNav=pdmCarouselNav;window.pdmCarouselGoTo=pdmCarouselGoTo;window.refreshProductDetailModal=refreshProductDetailModal;window.clearCart=clearCart;window.openCheckoutModal=openCheckoutModal;window.closeCheckoutModal=closeCheckoutModal;window.setCheckoutEntrega=setCheckoutEntrega;window.confirmCheckout=confirmCheckout;window.onSelectDireccion=onSelectDireccion;window.aplicarCupon=aplicarCupon;window.quitarCupon=quitarCupon;window.authLogin=authLogin;window.onMobilePersonaClick=onMobilePersonaClick;window.authLogout=authLogout;window.toggleUserMenu=toggleUserMenu;window.closeUserMenu=closeUserMenu;window.guardarDatosCliente=guardarDatosCliente;window.openPerfilModal=openPerfilModal;window.closePerfilModal=closePerfilModal;window.switchPerfilTab=switchPerfilTab;window.guardarPerfil=guardarPerfil;window.mostrarFormDir=mostrarFormDir;window.cancelarFormDir=cancelarFormDir;window.guardarDireccion=guardarDireccion;window.eliminarDireccion=eliminarDireccion;window.openHistorialModal=openHistorialModal;window.closeHistorialModal=closeHistorialModal;window.openCuenta=openCuenta;window.closeCuenta=closeCuenta;window.cuentaTab=cuentaTab;window.ptAbrirTienda=ptAbrirTienda;window.ptCerrarTienda=ptCerrarTienda;window.ptCanjear=ptCanjear;window.ptQuitarCanje=ptQuitarCanje;window.ptToggleUsar=ptToggleUsar;window.cerrarPedidoOk=cerrarPedidoOk;window.cerrarBono=cerrarBono;window.filterHistPedidos=filterHistPedidos;window.repetirPedido=repetirPedido;
 
 // Cargar contenido editable desde Firestore
 /* Clave del cache local del contenido del sitio. Si alguna vez cambia la forma del
@@ -2494,9 +2494,24 @@ function ptIniciar(){
         if(_ptUnsub)_ptUnsub();
         _ptUnsub=db.collection('puntos').doc(uid).onSnapshot(d=>{_ptDoc=d.exists?d.data():null;_ptPintarTodo();},e=>console.warn('puntos:',e.message));
         if(_ptUnsubMovs)_ptUnsubMovs();
-        _ptUnsubMovs=db.collection('puntos').doc(uid).collection('movs').orderBy('fecha','desc').limit(60).onSnapshot(q=>{_ptMovs=q.docs.map(d=>Object.assign({id:d.id},d.data()));if(_cuentaTab==='puntos')_renderCuentaPuntos();if(_cuentaTab==='pedidos')_renderPedidosCliente();},e=>console.warn('movs:',e.message));
+        _ptUnsubMovs=db.collection('puntos').doc(uid).collection('movs').orderBy('fecha','desc').limit(60).onSnapshot(q=>{_ptMovs=q.docs.map(d=>Object.assign({id:d.id},d.data()));ptCartelBono();if(_cuentaTab==='puntos')_renderCuentaPuntos();if(_cuentaTab==='pedidos')_renderPedidosCliente();},e=>console.warn('movs:',e.message));
     }).catch(e=>console.warn('config puntos:',e.message));
 }
+/* Cartel del regalo de bienvenida (pedido de Joaco, 30/11): una vez por cuenta en cada
+   dispositivo, cuando aparece el movimiento bono_bienvenida (lo da la Cloud Function al crear la
+   cuenta, o el panel a los que ya la tenian). Texto exacto que pidio el dueño. */
+function ptCartelBono(){
+    if(!clienteAuth||!ptHabilitado())return;
+    const m=_ptMovs.find(x=>x.id==='bono_bienvenida');
+    if(!m)return;
+    const k='yercoBonoVisto_'+clienteAuth.uid;
+    try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){}
+    const el=document.getElementById('bonoOk');if(!el)return;
+    document.getElementById('bonoOkTxt').textContent='Te damos '+ptFmt(m.puntos)+' puntos de regalo para que puedas reclamar en productos o en descuentos para tu primer pedido.';
+    el.style.display='flex';
+    requestAnimationFrame(()=>el.classList.add('show'));
+}
+function cerrarBono(){const el=document.getElementById('bonoOk');if(el){el.classList.remove('show');el.style.display='none';}}
 function ptDetener(){
     if(_ptUnsub){_ptUnsub();_ptUnsub=null;}
     if(_ptUnsubMovs){_ptUnsubMovs();_ptUnsubMovs=null;}
@@ -2660,12 +2675,12 @@ function _renderCuentaPuntos(){
     const movs=_ptMovs.filter(m=>!(m.tipo==='gano'&&!Number(m.puntos)));
     if(!movs.length){c.innerHTML='<p class="pt-vacio">Todavía no tenés movimientos. Tus puntos aparecen acá cuando recibís una compra y está paga.</p>';return;}
     c.innerHTML=movs.map(m=>{
-        const t=_PT_MOV[m.tipo]||['bi-dot',''];const pts=Number(m.puntos)||0;
+        const t=m.bono?['bi-gift','Regalo de bienvenida']:(_PT_MOV[m.tipo]||['bi-dot','']);const pts=Number(m.puntos)||0;
         const f=m.fecha&&m.fecha.toDate?m.fecha.toDate().toLocaleDateString('es-AR'):'';
         let det='';
         if(m.tipo==='gano')det='Compra'+(m.ventaNum?' N°'+String(m.ventaNum).padStart(3,'0'):'');
         else if(m.tipo==='uso'){const p=[];if(m.puntosDescuento)p.push('descuento de $'+formatPrice(m.descuento));(m.canjes||[]).forEach(x=>p.push(x.nombre));det=(m.pedidoNum?'Pedido N°'+String(m.pedidoNum).padStart(3,'0')+': ':'')+p.join(', ');}
-        else det=m.motivo||'';
+        else det=m.bono?'':(m.motivo||'');
         return '<div class="pt-mov"><i class="bi '+t[0]+'"></i><span class="pt-mov-txt"><b>'+t[1]+'</b><small>'+esc(f+(det?' · '+det:''))+'</small></span><span class="pt-mov-pts '+(pts>=0?'mas':'menos')+'">'+(pts>0?'+':'')+ptFmt(pts)+'</span></div>';
     }).join('');
 }

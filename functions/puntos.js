@@ -46,6 +46,7 @@ const CONFIG_DEFECTO = {
   topePorcentaje: 30,      /* los puntos cubren como mucho este % de los productos */
   mesesVencimiento: 12,    /* meses sin comprar hasta que vencen; 0 = no vencen */
   combinarConCupon: true,
+  bonoBienvenida: 0,       /* puntos de regalo a cada cuenta nueva; 0 = sin regalo */
 };
 
 function num(v, def, min, max) {
@@ -65,6 +66,7 @@ function normalizarConfig(c) {
     topePorcentaje: num(c.topePorcentaje, CONFIG_DEFECTO.topePorcentaje, 0, 100),
     mesesVencimiento: Math.round(num(c.mesesVencimiento, CONFIG_DEFECTO.mesesVencimiento, 0, 120)),
     combinarConCupon: c.combinarConCupon !== false,
+    bonoBienvenida: Math.round(num(c.bonoBienvenida, CONFIG_DEFECTO.bonoBienvenida, 0, 100000)),
   };
 }
 
@@ -339,6 +341,43 @@ exports.puntosEstadoPedido = onDocumentUpdated(
       if (venta.clienteAuthUid) await ajustarGanado(venta.clienteAuthUid, v.id, venta);
     } catch (e) {
       logger.error('Error ajustando puntos por el estado del pedido ' + event.params.pedidoId, e);
+    }
+  }
+);
+
+/* ---------------------------------------------------------------------------------------------
+   REGALO DE BIENVENIDA (pedido de Joaco, 30/11): `bonoBienvenida` puntos a cada cuenta nueva.
+   Movimiento con id fijo (bono_bienvenida): nunca se da dos veces, ni aunque el panel tambien
+   se lo haya dado a mano con "Dárselo a los ya registrados" (admin-puntos.js usa el mismo id).
+   La tienda lo detecta en los movimientos y muestra el cartel de regalo una vez.
+   --------------------------------------------------------------------------------------------- */
+async function darBono(uid, puntos) {
+  const ref = refPuntos(uid);
+  const movRef = refMov(uid, 'bono_bienvenida');
+  return db().runTransaction(async t => {
+    const [s, m] = await t.getAll(ref, movRef);
+    if (m.exists) return false;
+    const ahora = FV.serverTimestamp();
+    const upd = {saldo: FV.increment(puntos), ganadoTotal: FV.increment(puntos), actualizadoEn: ahora};
+    /* Sin compras todavia: el regalo arranca la cuenta del vencimiento */
+    if (!s.exists || !s.data().ultimaCompra) upd.ultimaCompra = ahora;
+    t.set(ref, upd, {merge: true});
+    t.set(movRef, {tipo: 'ajuste', bono: true, puntos, motivo: 'Regalo de bienvenida', fecha: ahora});
+    return true;
+  });
+}
+
+exports.bonoBienvenidaAlta = onDocumentCreated(
+  {document: 'clientesAuth/{uid}', region: REGION, memory: '256MiB', timeoutSeconds: 60},
+  async event => {
+    const uid = event.params.uid;
+    try {
+      const cfgS = await refConfig().get();
+      const cfg = normalizarConfig(cfgS.exists ? cfgS.data() : null);
+      if (!cfg.bonoBienvenida || !habilitadoPara(cfg, uid)) return;
+      await darBono(uid, cfg.bonoBienvenida);
+    } catch (e) {
+      logger.error('No se pudo dar el regalo de bienvenida a ' + uid, e);
     }
   }
 );

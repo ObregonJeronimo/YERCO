@@ -5,7 +5,30 @@
 Árbol: `main`, todo commiteado y pusheado (ver `git log -1`), salvo `publicaciones/` (el reel,
 fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 
-### ▶ EN CURSO (05/11) — Programa de puntos + "Mi cuenta" nueva
+### ▶ EN CURSO (30/11) — Lista de Joaco + "no funcionan los puntos"
+
+**Lista de Joaco (30/11), hecha en código y probada en local / emulador:**
+1. Sellos sobre la foto (`sellos` en el producto, chips en el formulario, `admin-sellos.js`;
+   `config/sellos` para los nuevos). Etiquetas PROPIAS, no logos oficiales (decisión del dueño:
+   el Sin TACC de ANMAT y Kosher solo para certificados).
+2. Regalo de bienvenida: `bonoBienvenida` en config/puntos (Puntos → Configuración → paso 4);
+   cuentas nuevas: Cloud Function `bonoBienvenidaAlta`; las ya registradas: botón "Dárselo ahora
+   a los N clientes". Mov `bono_bienvenida` (nunca dos veces). Cartel con el texto exacto de
+   Joaco (una vez por cuenta y dispositivo). Pedido mínimo $30.000 = freno a cuentas truchas.
+3. "Copiar todo" en Pendientes: productos de todos los pedidos pendientes sumados por id.
+4. Subcategoría "Otros" calculada (sin tocar productos) en categorías que ya tienen subcategorías:
+   eran 155 productos que solo se veían en "Todo".
+5. Filtro por subcategoría al lado de la categoría en Productos del panel.
+6. Precios siempre redondeados (roundPrice) en todos los caminos que guardan precio.
+**Falta:** deploy de funciones (`bonoBienvenidaAlta` + puntos.js) y push; en el panel poner
+100 en el paso 4, Guardar, y tocar "Dárselo ahora". Precios viejos sin redondear: usar una vez
+el botón Redondear del panel.
+**Puntos "no funcionan" (Joaco):** sin diagnosticar con datos. Prendido para todos desde el 16/11,
+4 premios, funciones sin errores, ningún pedido usó puntos todavía. El permiso de la sesión
+bloquea leer producción: correr `node functions/diag-puntos.js` (solo lectura, no se commitea).
+Prueba completa: `functions/test/prueba-puntos.js` (37 casos, ver cabecera).
+
+### (05/11) — Programa de puntos + "Mi cuenta" nueva
 
 Pedido del dueño: perfil del cliente más lindo, puntos por compra que se usan como descuento en la
 siguiente (toggle "Usar mis puntos" PRENDIDO por defecto en el checkout, mostrando el % que

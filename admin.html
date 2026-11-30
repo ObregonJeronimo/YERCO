@@ -545,6 +545,14 @@
           <label class="pt-frase pt-check"><label class="toggle-switch"><input type="checkbox" id="ptCupon" onchange="ptPreview()"><span class="toggle-slider"></span></label> Se pueden usar en la misma compra que un cupón.</label>
         </div></div>
 
+        <div class="pt-paso"><div class="pt-paso-num">4</div><div class="pt-paso-cuerpo">
+          <h4 class="pt-paso-tit">Regalo de bienvenida</h4>
+          <p class="pt-frase">Cada cliente que crea su cuenta recibe <span class="pt-in"><input type="number" min="0" id="ptBono" oninput="ptPreview()"> puntos</span> de regalo <small>(0 = sin regalo)</small>.</p>
+          <p class="pt-nota" style="margin:0 0 0.7rem">Al entrar, la tienda le muestra un cartel avisándole del regalo.</p>
+          <button type="button" class="btn btn-secondary" style="width:auto" id="ptBonoTodos" onclick="ptDarBonoATodos()"><i class="bi bi-gift"></i> <span id="ptBonoTodosTxt">Dárselo a los que ya tienen cuenta</span></button>
+          <p class="pt-nota" id="ptBonoNota"></p>
+        </div></div>
+
         <div class="pt-paso"><div class="pt-paso-num"><i class="bi bi-eye"></i></div><div class="pt-paso-cuerpo">
           <h4 class="pt-paso-tit">Así se lo explicamos al cliente</h4>
           <div id="ptPreview"></div>

@@ -17,7 +17,7 @@
    si se cambia una, cambiar las otras.
    ============================================================================= */
 
-const PT_DEFECTO = { activo: false, probadores: [], pesosPorPunto: 1000, valorPunto: 20, minimoParaUsar: 50, topePorcentaje: 30, mesesVencimiento: 12, combinarConCupon: true };
+const PT_DEFECTO = { activo: false, probadores: [], pesosPorPunto: 1000, valorPunto: 20, minimoParaUsar: 50, topePorcentaje: 30, mesesVencimiento: 12, combinarConCupon: true, bonoBienvenida: 0 };
 let _ptCfg = null;          /* config normalizada, la que está guardada */
 let _ptPremios = [];
 let _ptSaldos = [];         /* [{uid, saldo, ...}] */
@@ -39,6 +39,7 @@ function ptNorm(c) {
     topePorcentaje: ptNum(c.topePorcentaje, PT_DEFECTO.topePorcentaje, 0, 100),
     mesesVencimiento: Math.round(ptNum(c.mesesVencimiento, PT_DEFECTO.mesesVencimiento, 0, 120)),
     combinarConCupon: c.combinarConCupon !== false,
+    bonoBienvenida: Math.round(ptNum(c.bonoBienvenida, PT_DEFECTO.bonoBienvenida, 0, 100000)),
   };
 }
 const ptPesos = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
@@ -154,6 +155,7 @@ function ptRenderConfig() {
   set('ptTope', c.topePorcentaje);
   set('ptMeses', c.mesesVencimiento);
   set('ptCupon', c.combinarConCupon);
+  set('ptBono', c.bonoBienvenida);
   ptRenderProbadores(c.probadores);
   _ptModo = c.activo ? 'todos' : (c.probadores.length ? 'prueba' : 'apagado');
   _ptEjMonto = _ptEjMonto || 100000;
@@ -210,6 +212,7 @@ function ptLeerForm() {
     topePorcentaje: parseFloat(String(v('ptTope').value).replace(',', '.')),
     mesesVencimiento: parseInt(v('ptMeses').value, 10),
     combinarConCupon: v('ptCupon').checked,
+    bonoBienvenida: parseInt(v('ptBono').value, 10),
   });
 }
 
@@ -230,6 +233,13 @@ function ptPreview() {
   const bp = document.getElementById('ptBloqueProbadores');
   if (bp) bp.style.display = _ptModo === 'prueba' ? '' : 'none';
   ptEjemplo(c);
+  const bt = document.getElementById('ptBonoTodosTxt');
+  if (bt) {
+    const n = Object.keys(_ptClientes).length;
+    bt.textContent = c.bonoBienvenida ? 'Dárselo ahora a los ' + n + ' clientes que ya tienen cuenta' : 'Poné cuántos puntos para poder regalarlos';
+    document.getElementById('ptBonoTodos').disabled = !c.bonoBienvenida || c.bonoBienvenida !== _ptCfg.bonoBienvenida;
+    document.getElementById('ptBonoNota').textContent = c.bonoBienvenida !== _ptCfg.bonoBienvenida ? 'Guardá primero los cambios.' : (c.bonoBienvenida ? 'Equivale a ' + ptPesos(c.bonoBienvenida * c.valorPunto) + ' de descuento por cliente. Al que ya lo recibió no se le vuelve a dar.' : '');
+  }
   /* Cambios sin guardar */
   const bar = document.getElementById('ptGuardarBar');
   const sucio = JSON.stringify(c) !== JSON.stringify(_ptCfg);
@@ -587,6 +597,43 @@ function _pintarPuntosVenta() {
   row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:4px 0;color:#a78bfa;font-size:0.85rem;border-top:1px solid var(--border);margin-top:4px';
   row.innerHTML = '<span><i class="bi bi-stars"></i> Puntos' + (pv.usar ? ' (' + ptPts(pv.usar) + ')' : '') + '</span><span style="font-weight:700">-' + ptPesos(pv.descuento) + '</span>';
   totalRow.parentNode.insertBefore(row, totalRow);
+}
+
+/* Regalo de bienvenida a los que YA tenian cuenta (pedido de Joaco, 30/11). Las cuentas nuevas lo
+   reciben solas (bonoBienvenidaAlta en functions/puntos.js). Mismo id de movimiento
+   (bono_bienvenida) que la funcion: si alguien ya lo tiene, se saltea. */
+async function ptDarBonoATodos() {
+  const pts = _ptCfg && _ptCfg.bonoBienvenida;
+  if (!pts) return;
+  const uids = Object.keys(_ptClientes);
+  if (!uids.length) { showAdminToast('No hay clientes con cuenta', 'info'); return; }
+  if (!await pedirConfirmacion('Se le suman ' + ptPts(pts) + ' puntos de regalo a cada uno de los ' + uids.length + ' clientes con cuenta (' + ptPesos(pts * _ptCfg.valorPunto) + ' de descuento cada uno). Al que ya lo recibió no se le vuelve a dar. ¿Seguimos?', { titulo: 'Regalo de bienvenida' })) return;
+  const btn = document.getElementById('ptBonoTodos');
+  const txt = document.getElementById('ptBonoTodosTxt');
+  btn.disabled = true;
+  let dados = 0, ya = 0, errores = 0;
+  for (let i = 0; i < uids.length; i++) {
+    txt.textContent = 'Regalando... ' + (i + 1) + ' de ' + uids.length;
+    const ref = db.collection('puntos').doc(uids[i]);
+    const movRef = ref.collection('movs').doc('bono_bienvenida');
+    try {
+      const dio = await db.runTransaction(async t => {
+        const m = await t.get(movRef);
+        if (m.exists) return false;
+        const s = await t.get(ref);
+        const upd = { saldo: firebase.firestore.FieldValue.increment(pts), ganadoTotal: firebase.firestore.FieldValue.increment(pts), actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() };
+        if (!s.exists || !s.data().ultimaCompra) upd.ultimaCompra = firebase.firestore.FieldValue.serverTimestamp();
+        t.set(ref, upd, { merge: true });
+        t.set(movRef, { tipo: 'ajuste', bono: true, puntos: pts, motivo: 'Regalo de bienvenida', por: (auth.currentUser && auth.currentUser.email) || '-', fecha: firebase.firestore.FieldValue.serverTimestamp() });
+        return true;
+      });
+      if (dio) dados++; else ya++;
+    } catch (e) { errores++; console.warn('bono', uids[i], e.message); }
+  }
+  if (typeof logAction === 'function') logAction('editar', 'Regalo de bienvenida de ' + pts + ' puntos', dados + ' clientes nuevos, ' + ya + ' ya lo tenían' + (errores ? ', ' + errores + ' con error' : ''));
+  showAdminToast('Listo: ' + dados + ' recibieron el regalo' + (ya ? ', ' + ya + ' ya lo tenían' : '') + (errores ? '. ' + errores + ' fallaron: volvé a tocar el botón' : ''), errores ? 'error' : 'success');
+  btn.disabled = false;
+  await loadPuntos();
 }
 
 /* Para los pedidos y las ventas: qué usó de puntos y si hay algo para revisar */
