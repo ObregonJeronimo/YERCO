@@ -20,13 +20,16 @@ fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
    eran 155 productos que solo se veían en "Todo".
 5. Filtro por subcategoría al lado de la categoría en Productos del panel.
 6. Precios siempre redondeados (roundPrice) en todos los caminos que guardan precio.
-**Falta:** deploy de funciones (`bonoBienvenidaAlta` + puntos.js) y push; en el panel poner
-100 en el paso 4, Guardar, y tocar "Dárselo ahora". Precios viejos sin redondear: usar una vez
-el botón Redondear del panel.
-**Puntos "no funcionan" (Joaco):** sin diagnosticar con datos. Prendido para todos desde el 16/11,
-4 premios, funciones sin errores, ningún pedido usó puntos todavía. El permiso de la sesión
-bloquea leer producción: correr `node functions/diag-puntos.js` (solo lectura, no se commitea).
-Prueba completa: `functions/test/prueba-puntos.js` (37 casos, ver cabecera).
+**En producción (30/11):** todo lo de la lista + funciones (`bonoBienvenidaAlta`) desplegadas.
+**Falta (panel, lo hace el dueño):** Puntos → Configuración → paso 4: poner 100, Guardar y tocar
+"Dárselo ahora a los N clientes". Precios viejos sin redondear: usar una vez "Redondear".
+**"No funcionan los puntos" — RESUELTO (30/11):** funcionaban; los pedidos web no sumaban porque
+quedan en "Confirmado" al pasarlos a venta y nadie los marcaba "Entregado" (la regla que pidió el
+dueño). Se agregó en cada tarjeta de pedido web ya convertido el aviso + botón "Marcar entregado"
+(commit 81e7d5b; push pendiente si no se hizo). Pedido #75: se le restaron los 34 puntos manuales
+de Joaco y se marcó entregado -> la función le acreditó 34 automáticos (saldo igual, sin doble).
+Diagnóstico de solo lectura: `node functions/diag-puntos.js` (local, no se commitea ni despliega).
+Prueba completa: `functions/test/prueba-puntos.js` (37 casos en el emulador, ver cabecera).
 
 ### (05/11) — Programa de puntos + "Mi cuenta" nueva
 
