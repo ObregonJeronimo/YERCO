@@ -18,7 +18,7 @@ Probado en local con pedidos inventados (Nominatim y OSRM reales). Falta: push, 
 yerco.ar/repartos, instalarlo en Android/iPhone y armar el APK (PWABuilder o Bubblewrap; para
 pantalla completa hay que publicar /.well-known/assetlinks.json con la huella de la firma).
 
-**▶ PRÓXIMO PASO (30/11): REINICIO DE PUNTOS** (pedido del dueño: todos a 0, suman solo las
+**HECHO (30/11, verificado 07/12): REINICIO DE PUNTOS** (corte 30/11 18:46; al 07/12 ninguna cuenta sumó todavía) (pedido del dueño: todos a 0, suman solo las
 compras desde hoy; sin regalo de bienvenida). Orden:
 1. `firebase deploy --only functions:puntosVenta,functions:puntosEstadoPedido` (corte en
    `config/puntosCorte.desde`: ventas creadas antes no dan ni sacan puntos) + `git push`.
