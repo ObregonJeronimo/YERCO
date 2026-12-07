@@ -34,6 +34,7 @@ const MIME = {
 const REWRITES = {
   '/': '/index.html',
   '/admin': '/admin.html',
+  '/repartos': '/repartos.html',
   '/politicas': '/politicas.html',
   '/mayoristas': '/mayoristas.html',
   '/resena': '/resena.html',

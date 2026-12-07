@@ -5,6 +5,19 @@
 Árbol: `main`, todo commiteado y pusheado (ver `git log -1`), salvo `publicaciones/` (el reel,
 fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 
+**▶ EN CURSO (07/12): APP DE REPARTOS** (`/repartos`: repartos.html + repartos.js +
+sw-repartos.js + repartos.webmanifest + img/repartos-*.png; acceso en el menú del panel).
+Pedidos web con envío en "pendiente"/"confirmado" en un mapa (Leaflet + OpenStreetMap), elegir
+los del viaje, "Armar ruta" (tiempos reales de OSRM, prueba todos los órdenes hasta 8 paradas;
+sin OSRM, línea recta con aviso), "Navegar en Google Maps" (link sin clave de API, de a 4
+paradas) y por parada: Ir / Mensaje (WhatsApp con plantillas de config/repartos, editables
+desde la app) / Llamar / Entregado (con Deshacer; dispara los puntos igual que el panel).
+Ubicación: Nominatim desde el navegador, se guarda en el pedido (`geo`, `geoNoEncontrada`);
+si no aparece, "Ubicar a mano" tocando el mapa. Salida = GPS del teléfono, NUNCA se guarda.
+Probado en local con pedidos inventados (Nominatim y OSRM reales). Falta: push, probarlo en
+yerco.ar/repartos, instalarlo en Android/iPhone y armar el APK (PWABuilder o Bubblewrap; para
+pantalla completa hay que publicar /.well-known/assetlinks.json con la huella de la firma).
+
 **▶ PRÓXIMO PASO (30/11): REINICIO DE PUNTOS** (pedido del dueño: todos a 0, suman solo las
 compras desde hoy; sin regalo de bienvenida). Orden:
 1. `firebase deploy --only functions:puntosVenta,functions:puntosEstadoPedido` (corte en

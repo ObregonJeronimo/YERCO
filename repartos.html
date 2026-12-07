@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>YERCO Repartos</title>
+<meta name="theme-color" content="#1f3a2b">
+<link rel="manifest" href="repartos.webmanifest">
+<link rel="icon" type="image/png" href="img/repartos-192.png">
+<link rel="apple-touch-icon" href="img/repartos-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Repartos">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#f4f1ea;--card:#fff;--text:#1d2420;--dim:#66706a;--border:#e2ddd2;
+  --accent:#2d6b4a;--accent-2:#1f3a2b;--accent-soft:#e3efe7;--warn:#b7791f;--warn-soft:#fdf3e1;
+  --danger:#c0392b;--wa:#1f9e55;--radius:14px;
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.35;overscroll-behavior:none}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+.oculto{display:none!important}
+
+/* Login */
+#login{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2rem;padding:2rem 1.25rem;text-align:center}
+#login img{width:150px}
+#login h1{font-size:1.4rem}
+#login p{color:var(--dim);max-width:320px}
+.btn-google{display:flex;align-items:center;gap:.6rem;background:var(--card);border:1px solid var(--border);padding:.85rem 1.3rem;border-radius:999px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+#loginError{color:var(--danger);font-size:.9rem;max-width:320px}
+
+/* App */
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:.5rem;padding:calc(.6rem + var(--safe-t)) .9rem .6rem;background:var(--accent-2);color:#fff}
+header h1{font-size:1.1rem;flex:1;display:flex;align-items:center;gap:.45rem}
+header h1 small{font-weight:400;opacity:.75;font-size:.85rem}
+.hbtn{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.15rem;color:#fff;background:rgba(255,255,255,.08)}
+#mapa{height:40vh;min-height:220px;flex-shrink:0;background:#dfe6dd;z-index:0}
+#panel{flex:1;overflow-y:auto;padding:.75rem .9rem calc(6.5rem + var(--safe-b))}
+.resumen{display:flex;gap:.5rem;align-items:center;margin-bottom:.65rem;font-size:.9rem;color:var(--dim)}
+.resumen b{color:var(--text)}
+.seg{display:flex;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:3px;margin-bottom:.75rem}
+.seg button{flex:1;padding:.55rem .3rem;border-radius:9px;font-weight:700;font-size:.9rem;color:var(--dim)}
+.seg button.on{background:var(--accent);color:#fff}
+
+/* Tarjetas */
+.ped{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:.8rem .85rem;margin-bottom:.6rem;display:flex;gap:.7rem;align-items:flex-start}
+.ped.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.05rem;margin-top:2px}
+.ped.sel .chk{background:var(--accent);border-color:var(--accent)}
+.num{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ped-info{flex:1;min-width:0}
+.ped-top{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
+.ped-cli{font-weight:700;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ped-total{font-weight:700;white-space:nowrap}
+.ped-dir{color:var(--text);font-size:.92rem;margin-top:2px}
+.ped-meta{color:var(--dim);font-size:.8rem;margin-top:3px;display:flex;flex-wrap:wrap;gap:.25rem .6rem}
+.ped-nota{background:var(--warn-soft);color:#7a5212;font-size:.82rem;border-radius:8px;padding:.35rem .5rem;margin-top:.4rem}
+.tag{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;font-weight:700;border-radius:6px;padding:1px 6px}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.ok{background:var(--accent-soft);color:var(--accent)}
+.acciones{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.6rem}
+.acc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:.5rem .2rem;border-radius:10px;background:var(--bg);font-size:.72rem;font-weight:700;color:var(--text)}
+.acc i{font-size:1.15rem}
+.acc.wa{color:var(--wa)}
+.acc.ok{background:var(--accent);color:#fff}
+.vacio{text-align:center;color:var(--dim);padding:2rem 1rem}
+.vacio i{font-size:2.2rem;display:block;margin-bottom:.5rem;color:var(--accent)}
+
+/* Barra de abajo */
+.barra{position:fixed;left:0;right:0;bottom:0;padding:.7rem .9rem calc(.7rem + var(--safe-b));background:linear-gradient(to top,var(--bg) 70%,rgba(244,241,234,0));display:flex;gap:.5rem;z-index:500}
+.btn{flex:1;display:flex;align-items:center;justify-content:center;gap:.45rem;padding:.95rem 1rem;border-radius:14px;font-weight:700;font-size:1rem;background:var(--card);border:1px solid var(--border)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.gm{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.btn:disabled{opacity:.45}
+.ruta-info{background:var(--accent-soft);border-radius:12px;padding:.65rem .8rem;margin-bottom:.7rem;font-size:.9rem;display:flex;gap:.6rem;align-items:center}
+.ruta-info i{font-size:1.3rem;color:var(--accent)}
+.ruta-aviso{font-size:.78rem;color:var(--dim);margin:-.35rem 0 .7rem}
+.opciones{display:flex;align-items:center;gap:.5rem;font-size:.88rem;color:var(--dim);margin-bottom:.7rem}
+.switch{position:relative;width:42px;height:24px;border-radius:999px;background:var(--border);flex-shrink:0;transition:background .15s}
+.switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{left:21px}
+
+/* Hoja de abajo (mensajes, ubicar) */
+.velo{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;display:flex;align-items:flex-end}
+.hoja{background:var(--card);width:100%;max-height:85vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:1rem .9rem calc(1rem + var(--safe-b))}
+.hoja h3{font-size:1.05rem;margin-bottom:.2rem}
+.hoja .sub{color:var(--dim);font-size:.85rem;margin-bottom:.8rem}
+.msg{display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:12px;padding:.7rem .8rem;margin-bottom:.5rem}
+.msg b{display:flex;align-items:center;gap:.4rem;color:var(--wa)}
+.msg span{display:block;color:var(--dim);font-size:.85rem;margin-top:3px}
+.msg-edit{border:1px solid var(--border);border-radius:12px;padding:.6rem;margin-bottom:.55rem}
+.msg-edit input,.msg-edit textarea{width:100%;font:inherit;border:1px solid var(--border);border-radius:8px;padding:.5rem .55rem;background:var(--bg)}
+.msg-edit textarea{margin-top:.4rem;min-height:84px;resize:vertical;font-size:.9rem}
+.msg-edit .fila{display:flex;justify-content:flex-end;margin-top:.35rem}
+.link{color:var(--accent);font-weight:700;font-size:.9rem}
+.ayuda{font-size:.78rem;color:var(--dim);margin:.2rem 0 .7rem;line-height:1.45}
+
+/* Aviso flotante */
+#toast{position:fixed;left:50%;top:calc(4.2rem + var(--safe-t));transform:translateX(-50%);background:var(--text);color:#fff;padding:.6rem 1rem;border-radius:999px;font-size:.88rem;z-index:2000;max-width:92vw;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#toast.err{background:var(--danger)}
+
+/* Marcadores del mapa */
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--accent);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.pin span{transform:rotate(45deg);color:#fff;font-weight:700;font-size:.85rem}
+.pin.gris{background:#8a948e}
+.yo{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.leaflet-control-attribution{font-size:9px}
+@media(min-width:900px){
+  #app{flex-direction:row;flex-wrap:wrap}
+  header{width:100%}
+  #mapa{height:auto;flex:1 1 55%;min-height:0}
+  #panel{flex:1 1 45%;max-width:520px;height:calc(100% - 60px)}
+  .barra{left:auto;width:min(520px,45%)}
+}
+</style>
+</head>
+<body>
+<div id="login" class="oculto">
+  <img src="img/logo-yerco-dark.png" alt="YERCO">
+  <h1>Repartos</h1>
+  <p>Entrá con la cuenta de Google que usás en el panel.</p>
+  <button class="btn-google" onclick="rpLogin()"><i class="bi bi-google"></i> Entrar con Google</button>
+  <div id="loginError" class="oculto"></div>
+</div>
+
+<div id="app" class="oculto">
+  <header>
+    <h1><i class="bi bi-truck"></i> Repartos <small id="hdrCount"></small></h1>
+    <button class="hbtn" onclick="rpCentrar()" title="Ver todo en el mapa"><i class="bi bi-arrows-fullscreen"></i></button>
+    <button class="hbtn" onclick="rpEditarMensajes()" title="Mensajes de WhatsApp"><i class="bi bi-chat-text"></i></button>
+    <button class="hbtn" onclick="rpSalir()" title="Salir"><i class="bi bi-box-arrow-right"></i></button>
+  </header>
+  <div id="mapa"></div>
+  <div id="panel">
+    <div class="seg">
+      <button id="segElegir" class="on" onclick="rpVista('elegir')">Para enviar</button>
+      <button id="segRuta" onclick="rpVista('ruta')">Ruta</button>
+    </div>
+    <div id="vistaElegir"></div>
+    <div id="vistaRuta" class="oculto"></div>
+  </div>
+  <div class="barra" id="barra"></div>
+</div>
+
+<div id="toast" class="oculto"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="config-negocio.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="repartos.js"></script>
+</body>
+</html>

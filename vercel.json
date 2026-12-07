@@ -36,6 +36,10 @@
       "destination": "/admin.html"
     },
     {
+      "source": "/repartos",
+      "destination": "/repartos.html"
+    },
+    {
       "source": "/politicas",
       "destination": "/politicas.html"
     },
@@ -109,6 +113,32 @@
         {
           "key": "Cache-Control",
           "value": "no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/repartos(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/sw-repartos.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/repartos"
         }
       ]
     }

@@ -1,0 +1,18 @@
+{
+  "name": "YERCO Repartos",
+  "short_name": "Repartos",
+  "description": "Envíos de YERCO: pedidos, ruta y mensajes a clientes.",
+  "id": "/repartos",
+  "start_url": "/repartos",
+  "scope": "/repartos",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1f3a2b",
+  "lang": "es-AR",
+  "icons": [
+    { "src": "/img/repartos-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/repartos-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/repartos-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
