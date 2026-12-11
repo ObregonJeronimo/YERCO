@@ -1,11 +1,11 @@
 # YERCO — Pendientes
 
-## ▶ LEER PRIMERO — estado al 05/11/2026 y pendientes en orden
+## ▶ LEER PRIMERO — estado al 11/12/2026 y pendientes en orden
 
 Árbol: `main`, todo commiteado y pusheado (ver `git log -1`), salvo `publicaciones/` (el reel,
 fuera del repo a propósito). Producción (yerco.ar) = lo último de `main`.
 
-**▶ EN CURSO (07/12): APP DE REPARTOS** (`/repartos`: repartos.html + repartos.js +
+**HECHO (07/12, mejoras 11/12, en producción): APP DE REPARTOS** (`/repartos`: repartos.html + repartos.js +
 sw-repartos.js + repartos.webmanifest + img/repartos-*.png; acceso en el menú del panel).
 Pedidos web con envío en "pendiente"/"confirmado" en un mapa (Leaflet + OpenStreetMap), elegir
 los del viaje, "Armar ruta" (tiempos reales de OSRM, prueba todos los órdenes hasta 8 paradas;
@@ -14,11 +14,21 @@ paradas) y por parada: Ir / Mensaje (WhatsApp con plantillas de config/repartos,
 desde la app) / Llamar / Entregado (con Deshacer; dispara los puntos igual que el panel).
 Ubicación: Nominatim desde el navegador, se guarda en el pedido (`geo`, `geoNoEncontrada`);
 si no aparece, "Ubicar a mano" tocando el mapa. Salida = GPS del teléfono, NUNCA se guarda.
-Probado en local con pedidos inventados (Nominatim y OSRM reales). Falta: push, probarlo en
-yerco.ar/repartos, instalarlo en Android/iPhone y armar el APK (PWABuilder o Bubblewrap; para
-pantalla completa hay que publicar /.well-known/assetlinks.json con la huella de la firma).
+Probado en local con pedidos inventados (Nominatim y OSRM reales) y en producción (11/12).
 
-**▶ HECHO 11/12, falta push: DIRECCIÓN CON GOOGLE MAPS EN EL CHECKOUT** (`mapa-direccion.js`).
+**▶ PENDIENTES (11/12):**
+1. Prueba real con teléfonos: Joaco hace un pedido con envío desde Android y desde iPhone
+   (mapa del checkout), y lo ve en /repartos con "Punto marcado por el cliente".
+2. Mensajes automáticos desde el número de atención de YERCO: necesita WhatsApp Cloud API
+   (coexistencia con la app WhatsApp Business, plantillas aprobadas por Meta, ~USD 0,03 por
+   mensaje de utilidad fuera de la ventana de 24 h). Falta que el dueño diga si el número está
+   en WhatsApp Business o en WhatsApp común.
+3. APK de /repartos (opcional, la PWA ya se instala desde el navegador): PWABuilder o
+   Bubblewrap; para pantalla completa hay que publicar /.well-known/assetlinks.json con la
+   huella de la firma.
+4. Panel (lo hace el dueño): precios viejos sin redondear, usar una vez "Redondear".
+
+**HECHO 11/12 (pusheado y verificado en yerco.ar): DIRECCIÓN CON GOOGLE MAPS EN EL CHECKOUT** (`mapa-direccion.js`).
 Con envío, la dirección se elige SIEMPRE en un mapa de Google (búsqueda Places limitada a la zona
 de api/envio.js + pin fijo al centro que se ajusta moviendo el mapa + "Usar mi ubicación" +
 piso/depto). El pedido lleva `geo {lat,lng,dir,fuente:'cliente',placeId}`: /api/envio cobra por
