@@ -159,8 +159,10 @@ function rpArrancarApp() {
     const ids = new Set(rpPedidos.map(p => p.id));
     rpSel.forEach(id => { if (!ids.has(id)) rpSel.delete(id); });
     if (rpRuta) {
+      const antes = rpRuta.orden.join(',');
       rpRuta.orden = rpRuta.orden.filter(id => ids.has(id));
       if (!rpRuta.orden.length) rpRuta = null;
+      else if (rpRuta.orden.join(',') !== antes) setTimeout(() => rpRecalcularHoras(true), 0);
     }
     rpRender();
     rpGeocodificarFaltantes();
@@ -173,6 +175,7 @@ function rpSeguirGps() {
     rpYo = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     if (!rpMarcaYo) rpMarcaYo = L.marker([rpYo.lat, rpYo.lng], { icon: L.divIcon({ className: '', html: '<div class="yo"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000 }).addTo(rpMapa);
     else rpMarcaYo.setLatLng([rpYo.lat, rpYo.lng]);
+    if (rpRuta && _rpRecalc.desde && distKm(_rpRecalc.desde, rpYo) > 0.15) rpRecalcularHoras(false);
   }, () => { /* sin permiso: se usa el local */ }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
 }
 function rpPosicionAhora() {
@@ -336,10 +339,61 @@ async function rpArmarRuta() {
     orden: orden.map(i => elegidos[i - 1].id), llegadas, km: metros / 1000,
     min: Math.round((t - Date.now()) / 60000), aproximada: m.aproximada, sinGps: !yo,
     geometria: geometria || secuencia.map(i => [puntos[i].lat, puntos[i].lng]),
-    encuadrar: true,
+    encuadrar: true, actualizada: new Date(),
   };
+  _rpRecalc.en = Date.now();
+  _rpRecalc.desde = yo ? { lat: yo.lat, lng: yo.lng } : null;
   rpVista('ruta');
 }
+
+/* Horas de llegada siempre al dia: desde donde esta el telefono AHORA hasta las paradas que
+   quedan, en el MISMO orden (no se reordena sola: eso lo decide quien maneja con "Armar ruta").
+   Se recalcula al entregar, cada 1 minuto con la ruta en pantalla y cuando el telefono se movio
+   mas de 150 m, como mucho una vez cada 20 s. */
+let _rpRecalc = { en: 0, desde: null, corriendo: false, pendiente: false };
+async function rpRecalcularHoras(forzar) {
+  if (!rpRuta || !rpRuta.orden.length) return;
+  if (_rpRecalc.corriendo) { _rpRecalc.pendiente = true; return; }
+  if (!forzar && Date.now() - _rpRecalc.en < 20000) return;
+  const paradas = rpRuta.orden.map(id => rpPedidos.find(p => p.id === id)).filter(p => p && rpGeoVigente(p));
+  if (!paradas.length) return;
+  _rpRecalc.corriendo = true;
+  const ruta = rpRuta;
+  try {
+    const salida = rpYo || RP_LOCAL;
+    const puntos = [salida].concat(paradas.map(p => ({ lat: p.geo.lat, lng: p.geo.lng })));
+    if (rpVolver) puntos.push(salida);
+    let tramos = null, geometria = null;
+    try {
+      const coords = puntos.map(x => x.lng.toFixed(6) + ',' + x.lat.toFixed(6)).join(';');
+      const j = await fetchJson('https://router.project-osrm.org/route/v1/driving/' + coords + '?overview=full&geometries=geojson', 9000);
+      if (j.code === 'Ok') { tramos = j.routes[0].legs.map(l => ({ s: l.duration, m: l.distance })); geometria = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]); }
+    } catch (e) { console.warn('OSRM recalculo', e.message); }
+    if (!tramos) tramos = puntos.slice(1).map((b, k) => { const m = distKm(puntos[k], b) * 1350; return { s: m / (25000 / 3600), m }; });
+    if (ruta !== rpRuta) return;               /* se armo otra ruta mientras tanto */
+    let t = Date.now(), metros = 0;
+    paradas.forEach((p, k) => {
+      t += tramos[k].s * 1000;
+      metros += tramos[k].m;
+      ruta.llegadas[p.id] = new Date(t);
+      t += RP_MIN_POR_PARADA * 60000;
+    });
+    if (rpVolver && tramos[paradas.length]) { t += tramos[paradas.length].s * 1000; metros += tramos[paradas.length].m; }
+    ruta.km = metros / 1000;
+    ruta.min = Math.round((t - Date.now()) / 60000);
+    ruta.sinGps = !rpYo;
+    if (geometria) { ruta.geometria = geometria; ruta.aproximada = false; }
+    ruta.actualizada = new Date();
+    _rpRecalc.en = Date.now();
+    _rpRecalc.desde = rpYo ? { lat: rpYo.lat, lng: rpYo.lng } : null;
+    rpRender();
+  } finally {
+    _rpRecalc.corriendo = false;
+    if (_rpRecalc.pendiente) { _rpRecalc.pendiente = false; setTimeout(() => rpRecalcularHoras(true), 500); }
+  }
+}
+setInterval(() => { if (rpRuta && rpVistaActual === 'ruta' && !document.hidden) rpRecalcularHoras(false); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && rpRuta) rpRecalcularHoras(true); });
 
 function rpUrlGoogleMaps(destinos) {
   /* Sin origen: Google Maps arranca desde donde esta el telefono */
@@ -373,7 +427,8 @@ async function rpEntregado(id) {
   /* Antes del update: el listener lo saca de la ruta apenas se escribe */
   const deshacer = { id, antes, enRuta: rpRuta ? rpRuta.orden.indexOf(id) : -1, ruta: rpRuta };
   try {
-    await db.collection('pedidos').doc(id).update({ estado: 'entregado', actualizadoEn: firebase.firestore.FieldValue.serverTimestamp(), entregadoEn: firebase.firestore.FieldValue.serverTimestamp() });
+    const FV = firebase.firestore.FieldValue;
+    await db.collection('pedidos').doc(id).update({ estado: 'entregado', actualizadoEn: FV.serverTimestamp(), entregadoEn: FV.serverTimestamp(), entregadoPor: (rpAuth.currentUser && rpAuth.currentUser.email) || '-', entregadoApp: true });
     window._rpDeshacer = deshacer;
     rpSel.delete(id);
     guardarLocal('rp-sel', [...rpSel]);
@@ -391,8 +446,10 @@ async function rpDeshacer() {
     if (d.enRuta >= 0 && d.ruta) {
       if (!rpRuta) { rpRuta = d.ruta; rpRuta.orden = []; }
       if (!rpRuta.orden.includes(d.id)) rpRuta.orden.splice(Math.min(d.enRuta, rpRuta.orden.length), 0, d.id);
+      setTimeout(() => rpRecalcularHoras(true), 300);
     }
-    await db.collection('pedidos').doc(d.id).update({ estado: d.antes, entregadoEn: firebase.firestore.FieldValue.delete() });
+    const FV = firebase.firestore.FieldValue;
+    await db.collection('pedidos').doc(d.id).update({ estado: d.antes, actualizadoEn: FV.serverTimestamp(), entregadoEn: FV.delete(), entregadoPor: FV.delete(), entregadoApp: FV.delete() });
     toast('Listo, volvió a "' + d.antes + '"');
   } catch (e) { toast('No se pudo deshacer: ' + esc(e.message), true); }
 }
@@ -532,7 +589,8 @@ function rpRender() {
   } else {
     const paradas = rpRuta.orden.map(id => rpPedidos.find(p => p.id === id)).filter(Boolean);
     ruta.innerHTML =
-      '<div class="ruta-info"><i class="bi bi-signpost-split"></i><div><b>' + paradas.length + ' parada' + (paradas.length === 1 ? '' : 's') + '</b> &middot; ' + rpRuta.km.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' km &middot; unos ' + rpRuta.min + ' min' + (rpVolver ? ' (con la vuelta)' : '') + '</div></div>' +
+      '<div class="ruta-info"><i class="bi bi-signpost-split"></i><div><b>' + paradas.length + ' parada' + (paradas.length === 1 ? '' : 's') + '</b> &middot; ' + rpRuta.km.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' km &middot; unos ' + rpRuta.min + ' min' + (rpVolver ? ' (con la vuelta)' : '') +
+        '<div style="font-size:.75rem;color:var(--dim)">Horas actualizadas ' + hora(rpRuta.actualizada) + ' desde donde estás <button class="link" style="font-size:.75rem" onclick="rpRecalcularHoras(true)">Actualizar</button></div></div></div>' +
       (rpRuta.aproximada ? '<div class="ruta-aviso">El servidor de rutas no respondió: el orden se calculó en línea recta. Google Maps igual te lleva por las calles.</div>' : '') +
       (rpRuta.sinGps ? '<div class="ruta-aviso">Sin ubicación del teléfono: se calculó saliendo desde el local.</div>' : '') +
       paradas.map((p, k) => '<div class="ped"><span class="num">' + (k + 1) + '</span><div class="ped-info">' + rpTarjetaInfo(p) +

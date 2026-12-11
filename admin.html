@@ -3453,6 +3453,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     if(p.clienteAuthUid){/* Sin ficha manual vinculada no hay numero de cliente, que es el
    caso normal de un pedido web: se imprimia un '#' suelto delante del mail, y al
    reves un ' · ' colgando cuando habia ficha pero no mail. */var _idm=[p.clienteId?'#'+esc(p.clienteId):'',p.clienteEmail?esc(p.clienteEmail):''].filter(Boolean).join(' · ');cards+='<div style="font-size:0.72rem;color:var(--accent-light)">'+_idm+'</div>';}
+                    if(est==='entregado'&&p.entregadoPor)cards+='<div style="font-size:0.72rem;color:var(--text-dim);margin:2px 0" title="Quién lo marcó entregado"><i class="bi bi-person-check"></i> Entregó: '+esc(quienEntrego(p))+'</div>';
                     cards+='<div class="kcard-bottom">';
                     cards+='<span class="kcard-date">'+fecha+'</span>';
                     cards+='<span class="kcard-items">'+itemsTxt+'</span>';
@@ -3553,11 +3554,26 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             }
             await actualizarEstadoPedido(docId,nuevoEstado);
         }
+        /* Campos al cambiar el estado: quien lo marco entregado y cuando (tambien lo escribe la app
+           de repartos). Si vuelve atras, se borran. */
+        function camposEstadoPedido(nuevoEstado){
+            const FV=firebase.firestore.FieldValue;
+            const base={estado:nuevoEstado,actualizadoEn:FV.serverTimestamp()};
+            if(nuevoEstado==='entregado'){base.entregadoEn=FV.serverTimestamp();base.entregadoPor=(auth.currentUser&&auth.currentUser.email)||'-';}
+            else{base.entregadoEn=FV.delete();base.entregadoPor=FV.delete();}
+            return base;
+        }
+        function quienEntrego(p){
+            if(!p||!p.entregadoPor)return '';
+            const n=String(p.entregadoPor).split('@')[0];
+            const f=p.entregadoEn&&p.entregadoEn.toDate?p.entregadoEn.toDate():null;
+            return n+(f?' · '+f.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+' '+f.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false}):'')+(p.entregadoApp?' (app)':'');
+        }
         async function actualizarEstadoPedido(docId,nuevoEstado){
             try{
-                await db.collection('pedidos').doc(docId).update({estado:nuevoEstado});
+                await db.collection('pedidos').doc(docId).update(camposEstadoPedido(nuevoEstado));
                 var p=pedidosData.find(function(x){return x.docId===docId;});
-                if(p)p.estado=nuevoEstado;
+                if(p){p.estado=nuevoEstado;if(nuevoEstado==='entregado'){p.entregadoPor=auth.currentUser&&auth.currentUser.email;p.entregadoEn=null;p.entregadoApp=false;}else{delete p.entregadoPor;delete p.entregadoEn;}}
                 renderPedidos();
                 showAdminToast('Estado actualizado a '+nuevoEstado,'success');
             }catch(e){showAdminToast('Error: '+e.message,'error');}
@@ -3567,8 +3583,8 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             const p=pedidosData.find(x=>x.docId===docId);if(!p)return;
             if(!await pedirConfirmacion('¿El pedido #'+nroPed(p.numero||0)+' de '+(p.clienteWeb||p.cliente||'este cliente')+' ya se entregó? Se le suman los puntos de la compra (si la venta está en "Pagó").',{titulo:'Marcar entregado'}))return;
             try{
-                await db.collection('pedidos').doc(docId).update({estado:'entregado',actualizadoEn:firebase.firestore.FieldValue.serverTimestamp()});
-                p.estado='entregado';
+                await db.collection('pedidos').doc(docId).update(camposEstadoPedido('entregado'));
+                p.estado='entregado';p.entregadoPor=auth.currentUser&&auth.currentUser.email;p.entregadoApp=false;
                 if(typeof logAction==='function')logAction('editar','Pedido #'+nroPed(p.numero||0)+' marcado entregado',p.clienteWeb||p.cliente||'');
                 showAdminToast('Pedido #'+nroPed(p.numero||0)+' entregado','success');
                 renderPedidos();
@@ -3601,7 +3617,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             if(!docId)return;
             const labels={pendiente:'Pendiente',confirmado:'Confirmado',entregado:'Entregado'};
             try{
-                await db.collection('pedidos').doc(docId).update({estado:nuevoEstado,actualizadoEn:firebase.firestore.FieldValue.serverTimestamp()});
+                await db.collection('pedidos').doc(docId).update(camposEstadoPedido(nuevoEstado));
                 showAdminToast('Estado actualizado: '+labels[nuevoEstado],'success');
                 closeEstadoPedidoModal();
                 loadPedidos();
