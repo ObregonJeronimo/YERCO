@@ -339,7 +339,7 @@ async function rpArmarRuta() {
     orden: orden.map(i => elegidos[i - 1].id), llegadas, km: metros / 1000,
     min: Math.round((t - Date.now()) / 60000), aproximada: m.aproximada, sinGps: !yo,
     geometria: geometria || secuencia.map(i => [puntos[i].lat, puntos[i].lng]),
-    encuadrar: true, actualizada: new Date(),
+    encuadrar: true, actualizada: new Date(), manual: false,
   };
   _rpRecalc.en = Date.now();
   _rpRecalc.desde = yo ? { lat: yo.lat, lng: yo.lng } : null;
@@ -347,7 +347,8 @@ async function rpArmarRuta() {
 }
 
 /* Horas de llegada siempre al dia: desde donde esta el telefono AHORA hasta las paradas que
-   quedan, en el MISMO orden (no se reordena sola: eso lo decide quien maneja con "Armar ruta").
+   quedan, en el MISMO orden (no se reordena sola: eso lo decide quien maneja con "Armar ruta"
+   o arrastrando las paradas).
    Se recalcula al entregar, cada 1 minuto con la ruta en pantalla y cuando el telefono se movio
    mas de 150 m, como mucho una vez cada 20 s. */
 let _rpRecalc = { en: 0, desde: null, corriendo: false, pendiente: false };
@@ -394,6 +395,99 @@ async function rpRecalcularHoras(forzar) {
 }
 setInterval(() => { if (rpRuta && rpVistaActual === 'ruta' && !document.hidden) rpRecalcularHoras(false); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && rpRuta) rpRecalcularHoras(true); });
+
+/* ===== Cambiar el orden a mano =====
+   Se arrastra desde la manija (no desde toda la tarjeta: asi se puede seguir scrolleando y
+   tocando los botones). Pointer events: igual con dedo y con mouse. Al soltar, el orden nuevo
+   queda fijo (no se reordena solo) y se recalculan horas, km y el recorrido en el mapa. */
+let _rpArr = null;
+function rpArrastreInicio(e) {
+  if (_rpArr || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const card = e.currentTarget.closest('.parada');
+  const lista = card && card.parentElement;
+  if (!card || !lista) return;
+  e.preventDefault();
+  const scroller = $('panel');
+  const r = card.getBoundingClientRect();
+  _rpArr = { card, lista, scroller, id: e.pointerId, offY: e.clientY - r.top, y: e.clientY, antes: rpOrdenDom(lista).join(','), raf: 0, pendiente: false };
+  /* Hueco del mismo alto donde va a caer, y la tarjeta flotando bajo el dedo */
+  const hueco = document.createElement('div');
+  hueco.className = 'parada-hueco';
+  hueco.style.height = r.height + 'px';
+  lista.insertBefore(hueco, card);
+  _rpArr.hueco = hueco;
+  card.classList.add('arrastrando');
+  card.style.width = r.width + 'px';
+  card.style.left = r.left + 'px';
+  card.style.top = r.top + 'px';
+  document.body.appendChild(card);
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+  document.addEventListener('pointermove', rpArrastreMover, { passive: false });
+  document.addEventListener('pointerup', rpArrastreFin);
+  document.addEventListener('pointercancel', rpArrastreFin);
+  _rpArr.raf = setInterval(rpArrastreAutoScroll, 16);
+}
+function rpOrdenDom(lista) { return [...lista.querySelectorAll('.parada')].map(el => el.dataset.id); }
+function rpArrastreMover(e) {
+  const a = _rpArr;
+  if (!a || e.pointerId !== a.id) return;
+  e.preventDefault();
+  a.y = e.clientY;
+  a.card.style.top = (e.clientY - a.offY) + 'px';
+  rpArrastreUbicarHueco();
+}
+function rpArrastreUbicarHueco() {
+  const a = _rpArr;
+  const centro = a.y - a.offY + a.card.offsetHeight / 2;
+  const otras = [...a.lista.querySelectorAll('.parada')];
+  let antesDe = null;
+  for (const el of otras) {
+    const r = el.getBoundingClientRect();
+    if (centro < r.top + r.height / 2) { antesDe = el; break; }
+  }
+  if (antesDe) { if (a.hueco.nextSibling !== antesDe) a.lista.insertBefore(a.hueco, antesDe); }
+  else if (a.lista.lastElementChild !== a.hueco) a.lista.appendChild(a.hueco);
+  /* Numeros en vivo, para ver en que lugar va a quedar */
+  let n = 0;
+  [...a.lista.children].forEach(el => {
+    if (el === a.hueco) { n++; a.card.querySelector('.num').textContent = n; }
+    else if (el.classList.contains('parada')) { n++; el.querySelector('.num').textContent = n; }
+  });
+}
+function rpArrastreAutoScroll() {
+  const a = _rpArr;
+  if (!a) return;
+  const r = a.scroller.getBoundingClientRect();
+  const borde = 70;
+  let v = 0;
+  if (a.y < r.top + borde) v = -Math.ceil((r.top + borde - a.y) / 6);
+  else if (a.y > r.bottom - borde - 60) v = Math.ceil((a.y - (r.bottom - borde - 60)) / 6);
+  if (v) { a.scroller.scrollTop += v; rpArrastreUbicarHueco(); }
+}
+function rpArrastreFin(e) {
+  const a = _rpArr;
+  if (!a || (e && e.pointerId !== a.id)) return;
+  document.removeEventListener('pointermove', rpArrastreMover);
+  document.removeEventListener('pointerup', rpArrastreFin);
+  document.removeEventListener('pointercancel', rpArrastreFin);
+  clearInterval(a.raf);
+  a.card.classList.remove('arrastrando');
+  a.card.style.width = a.card.style.left = a.card.style.top = '';
+  a.lista.insertBefore(a.card, a.hueco);
+  a.hueco.remove();
+  _rpArr = null;
+  const nuevo = rpOrdenDom(a.lista);
+  if (rpRuta && nuevo.join(',') !== a.antes) {
+    /* Se respetan paradas que hayan entrado o salido mientras se arrastraba */
+    const vigentes = new Set(rpRuta.orden);
+    const orden = nuevo.filter(id => vigentes.has(id));
+    rpRuta.orden.forEach(id => { if (!orden.includes(id)) orden.push(id); });
+    rpRuta.orden = orden;
+    rpRuta.manual = true;
+    rpRender();
+    rpRecalcularHoras(true);
+  } else rpRender();
+}
 
 function rpUrlGoogleMaps(destinos) {
   /* Sin origen: Google Maps arranca desde donde esta el telefono */
@@ -571,6 +665,7 @@ function rpAcciones(p) {
 }
 
 function rpRender() {
+  if (_rpArr) { _rpArr.pendiente = true; return; }
   $('hdrCount').textContent = rpPedidos.length ? '(' + rpPedidos.length + ')' : '';
   /* --- Elegir --- */
   const elegir = $('vistaElegir');
@@ -594,7 +689,10 @@ function rpRender() {
         '<div style="font-size:.75rem;color:var(--dim)">Horas actualizadas ' + hora(rpRuta.actualizada) + ' desde donde estás <button class="link" style="font-size:.75rem" onclick="rpRecalcularHoras(true)">Actualizar</button></div></div></div>' +
       (rpRuta.aproximada ? '<div class="ruta-aviso">El servidor de rutas no respondió: el orden se calculó en línea recta. Google Maps igual te lleva por las calles.</div>' : '') +
       (rpRuta.sinGps ? '<div class="ruta-aviso">Sin ubicación del teléfono: se calculó saliendo desde el local.</div>' : '') +
-      paradas.map((p, k) => '<div class="ped"><span class="num">' + (k + 1) + '</span><div class="ped-info">' + rpTarjetaInfo(p) +
+      (paradas.length > 1 ? '<div class="ruta-ayuda"><i class="bi bi-grip-vertical"></i> ' + (rpRuta.manual ? 'Orden cambiado a mano. <button class="link" onclick="rpArmarRuta()">Volver al más rápido</button>' : 'Para cambiar el orden, arrastrá cada parada desde la manija.') + '</div>' : '') +
+      paradas.map((p, k) => '<div class="ped parada" data-id="' + esc(p.id) + '"><div class="parada-izq"><span class="num">' + (k + 1) + '</span>' +
+        (paradas.length > 1 ? '<button class="manija" type="button" aria-label="Arrastrar para cambiar el orden" onpointerdown="rpArrastreInicio(event)"><i class="bi bi-grip-vertical"></i></button>' : '') +
+        '</div><div class="ped-info">' + rpTarjetaInfo(p) +
         '<div class="ped-meta" style="margin-top:4px"><span><i class="bi bi-clock"></i> Llegás ~' + hora(rpRuta.llegadas[p.id]) + '</span></div>' + rpAcciones(p) + '</div></div>').join('');
   }
   /* --- Barra --- */

@@ -57,6 +57,12 @@ header h1 small{font-weight:400;opacity:.75;font-size:.85rem}
 .ped.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.05rem;margin-top:2px}
 .ped.sel .chk{background:var(--accent);border-color:var(--accent)}
+.parada-izq{display:flex;flex-direction:column;align-items:center;gap:.35rem;flex-shrink:0}
+.manija{width:34px;height:44px;border:none;background:var(--bg,#f4f1ea);border-radius:10px;color:var(--dim);font-size:1.25rem;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.manija:active{cursor:grabbing}
+.parada.arrastrando{position:fixed;z-index:2000;margin:0;box-shadow:0 14px 34px rgba(0,0,0,.25);transform:scale(1.02);pointer-events:none;opacity:.97}
+.parada-hueco{border:2px dashed var(--accent);border-radius:var(--radius);margin-bottom:.6rem;background:rgba(45,107,74,.06)}
+.ruta-ayuda{font-size:.8rem;color:var(--dim);margin:-.1rem 0 .6rem;display:flex;align-items:center;gap:.3rem;flex-wrap:wrap}
 .num{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .ped-info{flex:1;min-width:0}
 .ped-top{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
