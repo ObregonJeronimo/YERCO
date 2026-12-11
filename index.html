@@ -159,9 +159,11 @@
                         <select id="chkDirSelect" class="auth-input" onchange="onSelectDireccion(this.value)" style="width:100%">
                         </select>
                     </div>
-                    <!-- Campo cuando no tiene o elige nueva -->
+                    <!-- La direccion se elige SIEMPRE en el mapa (mapa-direccion.js); el texto queda aca -->
+                    <input type="hidden" id="chkDireccion">
+                    <div id="chkDirCard" style="margin-top:0.4rem"></div>
+                    <!-- Nombre para guardarla cuando es nueva -->
                     <div id="chkNuevaDirWrap" style="margin-top:0.4rem">
-                        <input type="text" id="chkDireccion" placeholder="Calle, número, barrio" autocomplete="street-address">
                         <div id="chkNombreDirWrap" style="margin-top:0.4rem;display:none">
                             <input type="text" id="chkNombreDir" class="auth-input" placeholder="Nombre de esta dirección (ej: Mi casa)" style="font-size:0.88rem">
                             <small style="color:#888;font-size:0.75rem">Se guardará en tu perfil para próximos pedidos</small>
@@ -215,6 +217,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="firebase-config.js"></script>
+    <script src="mapa-direccion.js"></script>
     <script src="app.min.js"></script>
     <script>function toggleChatFloat(){document.getElementById('chatFloatBox').classList.toggle('show');document.getElementById('chatFloatBtn').classList.toggle('hide');}document.addEventListener('contextmenu',function(e){e.preventDefault();});document.addEventListener('keydown',function(e){if(e.ctrlKey&&(e.key==='s'||e.key==='S'||e.key==='u'||e.key==='U'||e.key==='p'||e.key==='P'))e.preventDefault();});</script>
 
@@ -280,7 +283,7 @@
             <button class="btn-auth-secondary" id="btnAgregarDir" onclick="mostrarFormDir()"><i class="bi bi-plus-lg"></i> Agregar dirección</button>
             <div id="formDireccion" style="display:none;margin-top:1rem;border-top:1px solid var(--h-line,#eee);padding-top:1rem">
               <div class="auth-form-group"><label for="dirNombre">Nombre de la dirección *</label><input type="text" id="dirNombre" class="auth-input" placeholder="Ej: Mi casa, Trabajo..."></div>
-              <div class="auth-form-group"><label for="dirTexto">Dirección completa *</label><input type="text" id="dirTexto" class="auth-input" placeholder="Calle, número, barrio..."></div>
+              <div class="auth-form-group"><label>Dirección *</label><div id="dirElegida"></div></div>
               <div style="display:flex;gap:0.5rem"><button class="btn-auth-primary" style="flex:1" onclick="guardarDireccion()">Guardar</button><button class="btn-auth-secondary" style="flex:1" onclick="cancelarFormDir()">Cancelar</button></div>
             </div>
           </section>

@@ -1164,18 +1164,24 @@ let _envioDistTimer=null;
 /* mismo limpiado que sanitizeText, para que la direccion que se calcula y la que se guarda sean la misma */
 function _normDir(d){return String(d||'').replace(/[<>"'`\x00-\x1F\x7F]/g,'').replace(/\s+/g,' ').trim().toLowerCase();}
 function _dirCheckout(){const el=document.getElementById('chkDireccion');return el?el.value:'';}
-function _envioDistVigente(){return (_envioDist.estado==='ok'&&_envioDist.dir===_normDir(_dirCheckout()))?_envioDist:null;}
+/* Punto exacto elegido en el mapa (mapa-direccion.js) para la direccion del checkout */
+let _chkGeo=null;
+/* El precio vale para ESE texto y ESE punto: si cambia cualquiera de los dos, se recalcula */
+function _envioClave(dirRaw){return _normDir(dirRaw)+(_chkGeo?'|'+_chkGeo.lat.toFixed(5)+','+_chkGeo.lng.toFixed(5):'');}
+function _envioDistVigente(){return (_envioDist.estado==='ok'&&_envioDist.dir===_envioClave(_dirCheckout()))?_envioDist:null;}
 function _checkoutAbierto(){const m=document.getElementById('checkoutModal');return !!(m&&m.classList.contains('show'));}
 function calcularEnvioDistancia(dirRaw){
     const dir=_normDir(dirRaw);
-    if(!NEGOCIO.haceEnvios||NEGOCIO.envioDistanciaActivo===false||dir.length<4){_envioDist={dir:dir,estado:'nada',precio:null};return Promise.resolve(_envioDist);}
-    if(_envioDist.dir===dir&&_envioDist.estado!=='error')return _envioDist.promesa||Promise.resolve(_envioDist);
-    const st={dir:dir,estado:'calculando',precio:null};
+    const clave=_envioClave(dirRaw);
+    if(!NEGOCIO.haceEnvios||NEGOCIO.envioDistanciaActivo===false||dir.length<4){_envioDist={dir:clave,estado:'nada',precio:null};return Promise.resolve(_envioDist);}
+    if(_envioDist.dir===clave&&_envioDist.estado!=='error')return _envioDist.promesa||Promise.resolve(_envioDist);
+    const st={dir:clave,estado:'calculando',precio:null};
+    const _cuerpo=_chkGeo?{dir:dir,lat:_chkGeo.lat,lng:_chkGeo.lng}:{dir:dir};
     _envioDist=st;
     st.promesa=(async()=>{
         try{
             const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),8000);
-            const r=await fetch('/api/envio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:dir}),signal:ctl.signal});
+            const r=await fetch('/api/envio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(_cuerpo),signal:ctl.signal});
             clearTimeout(t);
             const j=await r.json().catch(()=>({}));
             if(!r.ok)st.estado='error';
@@ -1283,17 +1289,16 @@ function openCheckoutModal(){
         /* Cargar direcciones guardadas */
         const dirs = clienteAuth.direcciones || [];
         if (dirs.length) {
-            sel.innerHTML = dirs.map((d,i) =>
-                `<option value="${i}">${d.nombre} — ${d.texto}</option>`
-            ).join('') + '<option value="nueva">+ Nueva dirección...</option>';
+            _chkLlenarSelect(0);
             if (wrap) wrap.style.display = 'block';
             if (nuevaDirWrap) nuevaDirWrap.style.display = 'none';
-            document.getElementById('chkDireccion').value = dirs[0].texto;
-            sel.value = '0';
+            _chkUsarGuardada(0);
         } else {
             if (wrap) wrap.style.display = 'none';
             if (nuevaDirWrap) nuevaDirWrap.style.display = 'block';
             if (nomDirWrap) nomDirWrap.style.display = 'block';
+            /* Sin guardadas: se conserva lo elegido antes en esta visita (si cerro y volvio) */
+            chkRenderDirCard();
         }
     }
     aplicarModoEnviosTienda();
@@ -1318,17 +1323,65 @@ function onSelectDireccion(val) {
     const nomDirWrap = document.getElementById('chkNombreDirWrap');
     if (val === 'nueva') {
         if (input) input.value = '';
+        _chkGeo = null; window._chkDirTexto = ''; window._chkDirDetalle = ''; window._chkSinMapa = false;
+        chkRenderDirCard();
         if (nuevaDirWrap) nuevaDirWrap.style.display = 'block';
         if (nomDirWrap) nomDirWrap.style.display = dirs.length < 5 ? 'block' : 'none';
         const nomDirInput = document.getElementById('chkNombreDir');
         if (nomDirInput) nomDirInput.value = '';
     } else {
-        const dir = dirs[parseInt(val)];
-        if (dir) {
-            if (input) input.value = dir.texto;
-        }
+        _chkUsarGuardada(parseInt(val, 10));
         if (nuevaDirWrap) nuevaDirWrap.style.display = 'none';
     }
+}
+
+/* ===== DIRECCION DEL CHECKOUT CON EL MAPA =====
+   La direccion de envio se elige SIEMPRE en el mapa (mapa-direccion.js): texto + punto
+   exacto. El texto va en #chkDireccion (oculto) como antes; el punto en _chkGeo y viaja en
+   el pedido (geo), asi la app de repartos no tiene que adivinar donde queda. */
+function _chkDirSel(){const sel=document.getElementById('chkDirSelect');const w=document.getElementById('chkDirGuardadasWrap');return (sel&&w&&w.style.display!=='none'&&sel.value!=='nueva')?parseInt(sel.value,10):-1;}
+function _geoDeDir(d){return d&&typeof d.lat==='number'&&typeof d.lng==='number'?{lat:d.lat,lng:d.lng,placeId:d.placeId||null}:null;}
+function chkRenderDirCard(){
+    const card=document.getElementById('chkDirCard');if(!card)return;
+    const texto=_dirCheckout();
+    if(!texto){card.innerHTML='<button type="button" class="chk-dir-elegir" onclick="chkElegirDireccion()"><i class="bi bi-geo-alt-fill"></i> Elegí tu dirección en el mapa</button>';return;}
+    if(!_chkGeo&&window._chkSinMapa){card.innerHTML='<div class="chk-dir-elegida"><i class="bi bi-geo-alt"></i><div><b>'+esc(texto)+'</b><small>El envío te lo confirmamos por WhatsApp</small></div><button type="button" onclick="chkElegirDireccion()">Cambiar</button></div>';return;}
+    card.innerHTML='<div class="chk-dir-elegida'+(_chkGeo?'':' falta')+'"><i class="bi '+(_chkGeo?'bi-geo-alt-fill':'bi-exclamation-triangle-fill')+'"></i><div><b>'+esc(texto)+'</b><small>'+(_chkGeo||(typeof DirMapa==='undefined')?'Ubicación marcada en el mapa':'Falta marcar el punto exacto en el mapa')+'</small></div><button type="button" onclick="chkElegirDireccion()">'+(_chkGeo?'Cambiar':'Marcar')+'</button></div>';
+}
+async function chkElegirDireccion(){
+    if(typeof DirMapa==='undefined'){showToast('No se pudo abrir el mapa. Recargá la página.','error');return;}
+    const idx=_chkDirSel();
+    const dirs=clienteAuth?.direcciones||[];
+    const guardada=idx>=0?dirs[idx]:null;
+    const ini=guardada?{texto:guardada.texto,detalle:guardada.detalle||'',lat:guardada.lat,lng:guardada.lng,placeId:guardada.placeId}:Object.assign({texto:window._chkDirTexto||'',detalle:window._chkDirDetalle||''},_chkGeo||{});
+    const r=await DirMapa.abrir(ini);
+    if(!r)return;
+    const completo=sanitizeText(DirMapa.textoCompleto(r),200);
+    document.getElementById('chkDireccion').value=completo;
+    window._chkDirTexto=r.texto;window._chkDirDetalle=r.detalle||'';
+    _chkGeo=r.sinMapa?null:{lat:r.lat,lng:r.lng,placeId:r.placeId||null};
+    window._chkSinMapa=!!r.sinMapa;
+    /* Si era una direccion guardada, queda actualizada para la proxima compra */
+    if(guardada&&!r.sinMapa&&clienteAuth){
+        const nuevo=Object.assign({},guardada,{texto:sanitizeText(r.texto,150),detalle:sanitizeText(r.detalle||'',60),lat:r.lat,lng:r.lng,placeId:r.placeId||null});
+        dirs[idx]=nuevo;
+        try{await db.collection('clientesAuth').doc(clienteAuth.uid).update({direcciones:dirs});clienteAuth.direcciones=dirs;_chkLlenarSelect(idx);}catch(e){console.warn('No se pudo actualizar la direccion guardada:',e.message);}
+    }
+    chkRenderDirCard();
+    calcularEnvioDistancia(completo);
+    updateCheckoutResumen();
+}
+function _chkLlenarSelect(elegido){
+    const sel=document.getElementById('chkDirSelect');const dirs=clienteAuth?.direcciones||[];if(!sel)return;
+    sel.innerHTML=dirs.map((d,i)=>'<option value="'+i+'">'+esc(d.nombre)+' — '+esc(d.texto+(d.detalle?' - '+d.detalle:''))+'</option>').join('')+'<option value="nueva">+ Nueva dirección...</option>';
+    if(elegido!=null)sel.value=String(elegido);
+}
+function _chkUsarGuardada(i){
+    const d=(clienteAuth?.direcciones||[])[i];
+    document.getElementById('chkDireccion').value=d?(d.texto+(d.detalle?' - '+d.detalle:'')):'';
+    window._chkDirTexto=d?d.texto:'';window._chkDirDetalle=d?(d.detalle||''):'';
+    _chkGeo=_geoDeDir(d);window._chkSinMapa=false;
+    chkRenderDirCard();
 }
 
 function closeCheckoutModal(){
@@ -1371,8 +1424,8 @@ function updateCheckoutResumen(){
     const el=document.getElementById('chkResumen');
     if(!el)return;
     /* Direccion ya escrita (o precargada de la vez anterior) sin precio calculado: se pide. */
-    const _dirAct=_normDir(_dirCheckout());
-    if(tipoEntrega==='envio'&&_dirAct.length>=4&&_envioDist.dir!==_dirAct&&!_envioDistTimer)calcularEnvioDistancia(_dirAct);
+    const _dirAct=_envioClave(_dirCheckout());
+    if(tipoEntrega==='envio'&&_normDir(_dirCheckout()).length>=4&&_envioDist.dir!==_dirAct&&!_envioDistTimer)calcularEnvioDistancia(_dirCheckout());
     const _ed=(tipoEntrega==='envio'&&envio>0&&_envioDist.dir===_dirAct)?_envioDist.estado:'';
     const envioNota=_ed==='calculando'?'<div class="chk-resumen-row" style="font-size:0.78rem;color:#777"><span><i class="bi bi-geo-alt"></i> Calculando el envío según tu dirección…</span></div>'
         :(_ed==='noEncontrada'||_ed==='error')?'<div class="chk-resumen-row" style="font-size:0.78rem;color:#8a5a00"><span><i class="bi bi-info-circle"></i> No pudimos ubicar la dirección en el mapa: el envío puede variar según la distancia y te lo confirmamos por WhatsApp.</span></div>'
@@ -1453,9 +1506,12 @@ async function confirmCheckout(){
     const esNueva = !selVisible || selDir.value === 'nueva';
     if (clienteAuth && nomDir && esNueva) {
         const dirs = clienteAuth.direcciones || [];
-        const dirTexto = sanitizeText(document.getElementById('chkDireccion').value, 200);
-        if (dirs.length < 5 && dirTexto) {
-            dirs.push({ nombre: nomDir, texto: dirTexto });
+        const dirTexto = sanitizeText(window._chkDirTexto || document.getElementById('chkDireccion').value, 150);
+        if (dirs.length < 5 && dirTexto && (_chkGeo || window._chkSinMapa)) {
+            const nueva = { nombre: nomDir, texto: dirTexto };
+            if (window._chkDirDetalle) nueva.detalle = sanitizeText(window._chkDirDetalle, 60);
+            if (_chkGeo) { nueva.lat = _chkGeo.lat; nueva.lng = _chkGeo.lng; nueva.placeId = _chkGeo.placeId || null; }
+            dirs.push(nueva);
             try {
                 await db.collection('clientesAuth').doc(clienteAuth.uid).update({ direcciones: dirs });
                 clienteAuth.direcciones = dirs;
@@ -1475,7 +1531,10 @@ async function confirmCheckout(){
     if(!telefono){showToast('Ingresá tu teléfono','error');document.getElementById('chkTelefono').focus();return;}
     const telefonoLimpio=telefono.replace(/\D/g,'');
     if(telefonoLimpio.length<8){showToast('El teléfono debe tener al menos 8 dígitos','error');document.getElementById('chkTelefono').focus();return;}
-    if(tipoEntrega==='envio'&&!direccion){showToast('Para envío necesitamos tu dirección','error');document.getElementById('chkDireccion').focus();return;}
+    if(tipoEntrega==='envio'&&!direccion){showToast('Elegí tu dirección de entrega en el mapa','error');chkElegirDireccion();return;}
+    /* Siempre con el punto exacto. Solo se acepta sin punto si el mapa de Google no cargo
+       (nunca se frena un pedido por el mapa: queda como antes, con el envio a confirmar). */
+    if(tipoEntrega==='envio'&&!_chkGeo&&!window._chkSinMapa){showToast('Marcá el punto exacto de tu dirección en el mapa','error');chkElegirDireccion();return;}
     /* Guardar datos en localStorage para próxima vez */
     /* El checkout ya exige nombre, apellido y telefono, pero eso solo iba a
        localStorage: en clientesAuth el cliente seguia figurando "incompleto" en el
@@ -1550,6 +1609,9 @@ async function confirmCheckout(){
             clienteId:clienteAuth?clienteAuth.clienteId:null,
             telefono:telefonoLimpio,
             direccion:tipoEntrega==='envio'?direccion:null,
+            /* Punto exacto elegido por el cliente; dir = el mismo texto de direccion (si el panel
+               edita la direccion, la app de repartos sabe que el punto ya no corresponde) */
+            geo:tipoEntrega==='envio'&&_chkGeo?{lat:_chkGeo.lat,lng:_chkGeo.lng,dir:direccion,fuente:'cliente',placeId:_chkGeo.placeId||null}:null,
             notas:notas||null,
             tipoEntrega:tipoEntrega,
             items:carrito.map(i=>({id:i.id,nombre:i.nombre,precio:i.precio,precioOriginal:i.precioOriginal||i.precio,descuento:i.descuento||0,cantidad:i.cantidad,subtotal:i.precio*i.cantidad}))
@@ -1755,7 +1817,7 @@ function scrollAnimProductos(){
 
 function toggleCategoryFilters(){const f=document.getElementById('categoryFilters');const btn=document.getElementById('toggleCatsBtn');f.classList.toggle('cat-hidden');if(f.classList.contains('cat-hidden')){btn.innerHTML='<i class="bi bi-funnel"></i> Categorias';}else{btn.innerHTML='<i class="bi bi-funnel-fill"></i> Categorias';}}
 
-window.filterByCategory=filterByCategory;window.filterBySubCategory=filterBySubCategory;window.updateProductQuantity=updateProductQuantity;window.addToCart=addToCart;window.updateCartItemQuantity=updateCartItemQuantity;window.removeFromCart=removeFromCart;window.onSearchInput=onSearchInput;window.toggleSortPrice=toggleSortPrice;window.toggleSortAlfa=toggleSortAlfa;window.goToPage=goToPage;window.toggleCategoryFilters=toggleCategoryFilters;window.openProductDetailModal=openProductDetailModal;window.closeProductDetailModal=closeProductDetailModal;window.pdmCarouselNav=pdmCarouselNav;window.pdmCarouselGoTo=pdmCarouselGoTo;window.refreshProductDetailModal=refreshProductDetailModal;window.clearCart=clearCart;window.openCheckoutModal=openCheckoutModal;window.closeCheckoutModal=closeCheckoutModal;window.setCheckoutEntrega=setCheckoutEntrega;window.confirmCheckout=confirmCheckout;window.onSelectDireccion=onSelectDireccion;window.aplicarCupon=aplicarCupon;window.quitarCupon=quitarCupon;window.authLogin=authLogin;window.onMobilePersonaClick=onMobilePersonaClick;window.authLogout=authLogout;window.toggleUserMenu=toggleUserMenu;window.closeUserMenu=closeUserMenu;window.guardarDatosCliente=guardarDatosCliente;window.openPerfilModal=openPerfilModal;window.closePerfilModal=closePerfilModal;window.switchPerfilTab=switchPerfilTab;window.guardarPerfil=guardarPerfil;window.mostrarFormDir=mostrarFormDir;window.cancelarFormDir=cancelarFormDir;window.guardarDireccion=guardarDireccion;window.eliminarDireccion=eliminarDireccion;window.openHistorialModal=openHistorialModal;window.closeHistorialModal=closeHistorialModal;window.openCuenta=openCuenta;window.closeCuenta=closeCuenta;window.cuentaTab=cuentaTab;window.ptAbrirTienda=ptAbrirTienda;window.ptCerrarTienda=ptCerrarTienda;window.ptCanjear=ptCanjear;window.ptQuitarCanje=ptQuitarCanje;window.ptToggleUsar=ptToggleUsar;window.cerrarPedidoOk=cerrarPedidoOk;window.cerrarBono=cerrarBono;window.filterHistPedidos=filterHistPedidos;window.repetirPedido=repetirPedido;
+window.filterByCategory=filterByCategory;window.filterBySubCategory=filterBySubCategory;window.updateProductQuantity=updateProductQuantity;window.addToCart=addToCart;window.updateCartItemQuantity=updateCartItemQuantity;window.removeFromCart=removeFromCart;window.onSearchInput=onSearchInput;window.toggleSortPrice=toggleSortPrice;window.toggleSortAlfa=toggleSortAlfa;window.goToPage=goToPage;window.toggleCategoryFilters=toggleCategoryFilters;window.openProductDetailModal=openProductDetailModal;window.closeProductDetailModal=closeProductDetailModal;window.pdmCarouselNav=pdmCarouselNav;window.pdmCarouselGoTo=pdmCarouselGoTo;window.refreshProductDetailModal=refreshProductDetailModal;window.clearCart=clearCart;window.openCheckoutModal=openCheckoutModal;window.closeCheckoutModal=closeCheckoutModal;window.setCheckoutEntrega=setCheckoutEntrega;window.confirmCheckout=confirmCheckout;window.onSelectDireccion=onSelectDireccion;window.aplicarCupon=aplicarCupon;window.quitarCupon=quitarCupon;window.authLogin=authLogin;window.onMobilePersonaClick=onMobilePersonaClick;window.authLogout=authLogout;window.toggleUserMenu=toggleUserMenu;window.closeUserMenu=closeUserMenu;window.guardarDatosCliente=guardarDatosCliente;window.openPerfilModal=openPerfilModal;window.closePerfilModal=closePerfilModal;window.switchPerfilTab=switchPerfilTab;window.guardarPerfil=guardarPerfil;window.mostrarFormDir=mostrarFormDir;window.cancelarFormDir=cancelarFormDir;window.guardarDireccion=guardarDireccion;window.chkElegirDireccion=chkElegirDireccion;window.elegirDirNuevaMapa=elegirDirNuevaMapa;window.marcarDireccionMapa=marcarDireccionMapa;window.eliminarDireccion=eliminarDireccion;window.openHistorialModal=openHistorialModal;window.closeHistorialModal=closeHistorialModal;window.openCuenta=openCuenta;window.closeCuenta=closeCuenta;window.cuentaTab=cuentaTab;window.ptAbrirTienda=ptAbrirTienda;window.ptCerrarTienda=ptCerrarTienda;window.ptCanjear=ptCanjear;window.ptQuitarCanje=ptQuitarCanje;window.ptToggleUsar=ptToggleUsar;window.cerrarPedidoOk=cerrarPedidoOk;window.cerrarBono=cerrarBono;window.filterHistPedidos=filterHistPedidos;window.repetirPedido=repetirPedido;
 
 // Cargar contenido editable desde Firestore
 /* Clave del cache local del contenido del sitio. Si alguna vez cambia la forma del
@@ -2064,16 +2126,14 @@ function _refreshCheckoutAuth() {
     const nuevaDirWrap = document.getElementById('chkNuevaDirWrap');
     const nomDirWrap = document.getElementById('chkNombreDirWrap');
     if (dirs.length) {
-        sel.innerHTML = dirs.map((d,i) =>
-            `<option value="${i}">${d.nombre} — ${d.texto}</option>`
-        ).join('') + '<option value="nueva">+ Nueva dirección...</option>';
+        _chkLlenarSelect();
         if (wrap) wrap.style.display = 'block';
         if (nuevaDirWrap) nuevaDirWrap.style.display = 'none';
         /* Solo pre-seleccionar si no hay dirección ya elegida */
         if (!document.getElementById('chkDireccion').value) {
-            document.getElementById('chkDireccion').value = dirs[0].texto;
             sel.value = '0';
-        }
+            _chkUsarGuardada(0);
+        } else sel.value = 'nueva';
     } else {
         if (wrap) wrap.style.display = 'none';
         if (nuevaDirWrap) nuevaDirWrap.style.display = 'block';
@@ -2279,42 +2339,79 @@ function renderDirecciones() {
     const dirs = clienteAuth?.direcciones || [];
     const c = document.getElementById('listaDirecciones');
     if (!c) return;
+    const addBtn = document.getElementById('btnAgregarDir');
+    if (addBtn) addBtn.style.display = dirs.length >= 5 ? 'none' : 'block';
     if (!dirs.length) { c.innerHTML = '<p style="color:#999;font-size:0.88rem">No tenés direcciones guardadas.</p>'; return; }
     c.innerHTML = dirs.map((d, i) => `
         <div class="dir-card">
-            <div><div class="dir-card-name">${esc(d.nombre)}</div><div class="dir-card-text">${esc(d.texto)}</div></div>
-            <button class="dir-card-del" onclick="eliminarDireccion(${i})"><i class="bi bi-trash"></i></button>
+            <div><div class="dir-card-name">${esc(d.nombre)}</div><div class="dir-card-text">${esc(d.texto + (d.detalle ? ' - ' + d.detalle : ''))}</div>
+            ${_geoDeDir(d) ? '<div class="dir-card-ok"><i class="bi bi-geo-alt-fill"></i> Marcada en el mapa · <button type="button" onclick="marcarDireccionMapa(' + i + ')">Cambiar</button></div>'
+              : '<div class="dir-card-falta"><i class="bi bi-exclamation-triangle-fill"></i> Falta marcar el punto en el mapa · <button type="button" onclick="marcarDireccionMapa(' + i + ')">Marcar</button></div>'}</div>
+            <button class="dir-card-del" onclick="eliminarDireccion(${i})" aria-label="Eliminar"><i class="bi bi-trash"></i></button>
         </div>`).join('');
-    const addBtn = document.getElementById('btnAgregarDir');
-    if (addBtn) addBtn.style.display = dirs.length >= 5 ? 'none' : 'block';
 }
 
+let _dirNuevaGeo = null;
 function mostrarFormDir() {
     document.getElementById('formDireccion').style.display = 'block';
     document.getElementById('dirNombre').value = '';
-    document.getElementById('dirTexto').value = '';
+    _dirNuevaGeo = null;
+    _renderDirNuevaGeo();
+}
+function _renderDirNuevaGeo() {
+    const el = document.getElementById('dirElegida');
+    if (!el) return;
+    el.innerHTML = _dirNuevaGeo
+        ? '<div class="chk-dir-elegida"><i class="bi bi-geo-alt-fill"></i><div><b>' + esc(DirMapa.textoCompleto(_dirNuevaGeo)) + '</b><small>' + (_dirNuevaGeo.sinMapa ? 'Sin ubicación en el mapa' : 'Ubicación marcada en el mapa') + '</small></div><button type="button" onclick="elegirDirNuevaMapa()">Cambiar</button></div>'
+        : '<button type="button" class="chk-dir-elegir" onclick="elegirDirNuevaMapa()"><i class="bi bi-geo-alt-fill"></i> Elegir en el mapa</button>';
+}
+async function elegirDirNuevaMapa() {
+    if (typeof DirMapa === 'undefined') { showToast('No se pudo abrir el mapa. Recargá la página.', 'error'); return; }
+    const r = await DirMapa.abrir(_dirNuevaGeo || {});
+    if (r) { _dirNuevaGeo = r; _renderDirNuevaGeo(); }
 }
 
 function cancelarFormDir() {
     document.getElementById('formDireccion').style.display = 'none';
+    _dirNuevaGeo = null;
 }
 
 async function guardarDireccion() {
     /* sanitizeText ademas de escapar al mostrar: estos valores los lee tambien
        el panel /admin, asi que no queremos guardar HTML en la base. */
     const nombre = sanitizeText(document.getElementById('dirNombre').value, 60);
-    const texto = sanitizeText(document.getElementById('dirTexto').value, 200);
-    if (!nombre || !texto) { showToast('Completá los campos de la dirección', 'error'); return; }
+    if (!nombre) { showToast('Poné un nombre para la dirección (ej: Mi casa)', 'error'); document.getElementById('dirNombre').focus(); return; }
+    if (!_dirNuevaGeo) { showToast('Elegí la dirección en el mapa', 'error'); elegirDirNuevaMapa(); return; }
     const dirs = clienteAuth.direcciones || [];
     if (dirs.length >= 5) { showToast('Máximo 5 direcciones', 'error'); return; }
-    dirs.push({ nombre, texto });
+    const nueva = { nombre, texto: sanitizeText(_dirNuevaGeo.texto, 150) };
+    if (_dirNuevaGeo.detalle) nueva.detalle = sanitizeText(_dirNuevaGeo.detalle, 60);
+    if (!_dirNuevaGeo.sinMapa) { nueva.lat = _dirNuevaGeo.lat; nueva.lng = _dirNuevaGeo.lng; nueva.placeId = _dirNuevaGeo.placeId || null; }
+    dirs.push(nueva);
     try {
         await db.collection('clientesAuth').doc(clienteAuth.uid).update({ direcciones: dirs });
         clienteAuth.direcciones = dirs;
         cancelarFormDir();
         renderDirecciones();
         showToast('Dirección guardada', 'success');
-    } catch (e) { showToast('Error: ' + e.message, 'error'); }
+    } catch (e) { dirs.pop(); showToast('Error: ' + e.message, 'error'); }
+}
+
+/* Direccion guardada sin punto (de antes del mapa) o para corregirla */
+async function marcarDireccionMapa(idx) {
+    if (typeof DirMapa === 'undefined') { showToast('No se pudo abrir el mapa. Recargá la página.', 'error'); return; }
+    const dirs = clienteAuth.direcciones || [];
+    const d = dirs[idx];
+    if (!d) return;
+    const r = await DirMapa.abrir({ texto: d.texto, detalle: d.detalle || '', lat: d.lat, lng: d.lng, placeId: d.placeId });
+    if (!r || r.sinMapa) return;
+    dirs[idx] = Object.assign({}, d, { texto: sanitizeText(r.texto, 150), detalle: sanitizeText(r.detalle || '', 60), lat: r.lat, lng: r.lng, placeId: r.placeId || null });
+    try {
+        await db.collection('clientesAuth').doc(clienteAuth.uid).update({ direcciones: dirs });
+        clienteAuth.direcciones = dirs;
+        renderDirecciones();
+        showToast('Ubicación guardada', 'success');
+    } catch (e) { dirs[idx] = d; showToast('Error: ' + e.message, 'error'); }
 }
 
 async function eliminarDireccion(idx) {

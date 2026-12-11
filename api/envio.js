@@ -1,5 +1,5 @@
 /**
- * POST /api/envio {dir}: cuanto sale el envio a esa direccion segun la distancia.
+ * POST /api/envio {dir, lat?, lng?}: cuanto sale el envio a esa direccion segun la distancia.
  * POST y no ?dir= en la URL: la direccion de un cliente es un dato personal y las URLs
  * quedan en los logs de Vercel y en el cache del CDN.
  *
@@ -141,6 +141,16 @@ module.exports = async function handler(req, res) {
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
   if (demasiadas(ip)) return enviar(429, { error: 'demasiadas consultas' });
+
+  /* Punto exacto elegido por el cliente en el mapa del checkout: se usa ese y no se
+     geocodifica. Tiene que caer dentro de la zona de envios (el mismo VIEWBOX). */
+  const lat = Number(body && body.lat), lng = Number(body && body.lng);
+  if (body && body.lat != null && body.lng != null) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat > -31.12 || lat < -31.45 || lng < -64.45 || lng > -64.10) {
+      return enviar(400, { error: 'punto fuera de la zona' });
+    }
+    return enviar(200, { calculo: true, encontrado: true, precio: precioPorKm(km(o, { lat, lng }), t) });
+  }
 
   try {
     const p = await ubicar(dir);

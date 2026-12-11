@@ -18,6 +18,19 @@ Probado en local con pedidos inventados (Nominatim y OSRM reales). Falta: push, 
 yerco.ar/repartos, instalarlo en Android/iPhone y armar el APK (PWABuilder o Bubblewrap; para
 pantalla completa hay que publicar /.well-known/assetlinks.json con la huella de la firma).
 
+**▶ HECHO 11/12, falta push: DIRECCIÓN CON GOOGLE MAPS EN EL CHECKOUT** (`mapa-direccion.js`).
+Con envío, la dirección se elige SIEMPRE en un mapa de Google (búsqueda Places limitada a la zona
+de api/envio.js + pin fijo al centro que se ajusta moviendo el mapa + "Usar mi ubicación" +
+piso/depto). El pedido lleva `geo {lat,lng,dir,fuente:'cliente',placeId}`: /api/envio cobra por
+ese punto (sin Nominatim) y /repartos lo usa directo. Las direcciones guardadas también llevan
+lat/lng; las viejas sin punto piden marcarlo una vez (checkout y Mi cuenta). Si Google Maps no
+carga, deja escribir la dirección y el envío queda "a confirmar" como antes (nunca frena la venta).
+Clave de navegador en el proyecto yerco-bb620 ("YERCO tienda - Maps checkout"), limitada a
+yerco.ar, www.yerco.ar y localhost:5173 y solo a Maps JavaScript + Places (New); topes diarios
+en Google Cloud: 2000 autocompletados, 500 detalles de lugar, 1000 cargas de mapa; búsquedas de
+texto, cercanas y fotos en 0. Para probar en otro puerto hay que agregarlo a la clave.
+Repartos además guarda quién entregó (`entregadoPor`) y recalcula solas las horas de llegada.
+
 **HECHO (30/11, verificado 07/12): REINICIO DE PUNTOS** (corte 30/11 18:46; al 07/12 ninguna cuenta sumó todavía) (pedido del dueño: todos a 0, suman solo las
 compras desde hoy; sin regalo de bienvenida). Orden:
 1. `firebase deploy --only functions:puntosVenta,functions:puntosEstadoPedido` (corte en

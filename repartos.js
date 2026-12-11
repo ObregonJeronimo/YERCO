@@ -554,6 +554,7 @@ function rpTarjetaInfo(p) {
   if (rpBuscando.has(p.id)) ubic = '<span><i class="bi bi-hourglass-split"></i> Buscando en el mapa...</span>';
   else if (!p.direccion) ubic = '<span style="color:var(--danger)"><i class="bi bi-geo-alt"></i> Sin dirección</span>';
   else if (!rpGeoVigente(p)) ubic = '<span style="color:var(--danger)"><i class="bi bi-geo-alt"></i> No apareció en el mapa</span> <button class="link" onclick="event.stopPropagation();rpUbicarAMano(\'' + p.id + '\')">Ubicar a mano</button>';
+  else if (p.geo.fuente === 'cliente') ubic = '<span style="color:var(--ok,#2d6b4a)"><i class="bi bi-geo-alt-fill"></i> Punto marcado por el cliente</span> <button class="link" onclick="event.stopPropagation();rpUbicarAMano(\'' + p.id + '\')">Mover</button>';
   else if (p.geo.fuente === 'manual') ubic = '<span><i class="bi bi-pin-map"></i> Ubicado a mano</span> <button class="link" onclick="event.stopPropagation();rpUbicarAMano(\'' + p.id + '\')">Mover</button>';
   return '<div class="ped-top"><span class="ped-cli">' + esc(p.cliente || 'Sin nombre') + '</span><span class="ped-total">' + pesos(p.total) + '</span></div>' +
     '<div class="ped-dir">' + esc(p.direccion || '-') + '</div>' +
