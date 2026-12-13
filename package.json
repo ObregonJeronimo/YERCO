@@ -4,6 +4,8 @@
   "private": true,
   "description": "Ecommerce y panel de administracion de YERCO.",
   "scripts": {
+    "predev": "node build-web-config.js",
+    "prebuild": "node build-web-config.js",
     "dev": "node dev-server.js 5173",
     "build:js": "terser app.js -c -m -o app.min.js",
     "build:css": "cleancss -o styles.min.css styles.css && cleancss -o toolbar.min.css toolbar.css && cleancss -o footer-dev.min.css footer-dev.css && cleancss -o huerta.min.css huerta.css",

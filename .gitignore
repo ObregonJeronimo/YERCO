@@ -1,5 +1,9 @@
 node_modules/
 
+# Generados desde src/ y las claves web de Firestore.
+/firebase-config.js
+/mapa-direccion.js
+
 # Vercel / Firebase CLI
 .vercel/
 .firebase/

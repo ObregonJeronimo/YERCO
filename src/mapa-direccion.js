@@ -15,7 +15,7 @@
    - Clave de navegador limitada a yerco.ar y localhost:5173 y solo a Maps JavaScript +
      Places, con topes diarios en Google Cloud (proyecto yerco-bb620). */
 (function () {
-  const CLAVE = 'AIzaSyCrgUWPDz6zatRmVYxll4dAq21zR6TWwV4';
+  const CLAVE = '__WEB_API_KEY__';
   /* Villa Allende, Mendiolaza, Unquillo, Saldan, Arguello y alrededores (igual que api/envio.js) */
   const ZONA = { west: -64.45, north: -31.12, east: -64.10, south: -31.45 };
   const CENTRO = { lat: -31.2923, lng: -64.2975 };

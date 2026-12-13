@@ -2,7 +2,7 @@
  * YERCO DIETÉTICA - CONFIGURACIÓN FIREBASE
  */
 const firebaseConfig = {
-    apiKey: "AIzaSyCYTYtrsLipyXeWbOUR7sUm3NPLA0mHvgs",
+    apiKey: "__WEB_API_KEY__",
     authDomain: (location.hostname === 'yerco.ar' || location.hostname === 'www.yerco.ar') ? location.hostname : "yerco-bb620.firebaseapp.com",
     projectId: "yerco-bb620",
     storageBucket: "yerco-bb620.firebasestorage.app",
