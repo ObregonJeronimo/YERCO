@@ -1,0 +1,70 @@
+// node tests/finanzas.test.js — sin credenciales ni conexión
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const lecturas=[];
+let fallo=false;
+const db={collection(col){
+  const condiciones=[];
+  return {where(...args){condiciones.push(args);return this;},async get(opts){
+    assert.equal(opts.source,'server');
+    lecturas.push({col,condiciones});
+    if(fallo&&col==='ventas')throw Error('sin conexión');
+    const docs=col==='ventas'?[{id:'v',data:()=>({...base,fecha:new Date('2026-12-01T02:59:59.999Z')})}]:
+      col==='pedidos'?[{id:'p',data:()=>({estado:'entregado',ventaId:'v'})}]:[];
+    return {docs};
+  }};
+}};
+const scripts=['admin-finanzas','admin-stats','admin-movimientos'].map(f=>fs.readFileSync(f+'.js','utf8'));
+const c=vm.createContext({Date,db});
+scripts.forEach(s=>vm.runInContext(s,c));
+const F=vm.runInContext('Finanzas',c);
+const base={_dia:'2026-02-01',total:12000,envio:2000,tipoEntrega:'envio',costoReparto:2000,
+  items:[{nombre:'Avena',costo:3000,cantidad:2}],insumosUsados:[{costo:100,cantidad:1.5}]};
+const fijo={monto:500,fecha:'2026-01-31',fijo:true,fin:'2026-03'};
+const unico={monto:600,fecha:'2026-02-05',fijo:false};
+assert.equal(F.venta(base).ganancia,385000);
+assert.equal(F.venta({...base,envio:0,total:10000}).ganancia,185000);
+assert.equal(F.venta({...base,tipoEntrega:'retiro',total:10000,envio:0}).ganancia,385000);
+assert.equal(F.venta({...base,total:5000,descuentoMonto:7000}).ganancia,-315000);
+assert.equal(F.venta({...base,costoReparto:null}).ganancia,null);
+assert.equal(F.venta({...base,items:[{costo:0,cantidad:1}]}).ganancia,null);
+assert.equal(F.venta({...base,items:[{costo:0,cantidad:1,costoConfirmado:true}]}).ganancia,985000);
+assert.equal(F.venta({...base,insumosUsados:[{cantidad:1}]}).ganancia,null);
+assert.equal(F.fechaGasto(fijo,'2026-02'),'2026-02-28');
+assert.equal(F.fechaGasto({...fijo,fecha:'2024-01-31'},'2024-02'),'2024-02-29');
+assert.equal(F.fechaGasto(fijo,'2026-04'),null);
+assert.equal(F.fechaGasto({...fijo,freno:'2026-03'},'2026-03'),null);
+assert.equal(F.fechaGasto({...fijo,freno:'2026-03'},'2026-02'),'2026-02-28');
+const d={ventas:[{...base,pagado:false},base],gastos:[fijo,unico,{...unico,anulado:true}]};
+const t=F.resumen(d,'2026-02','2026-02-15');
+assert.equal(t.cobrado,1200000);
+assert.equal(t.total,2400000);
+assert.equal(t.previstos,50000);
+assert.equal(t.resultado,710000);
+assert.equal(F.resumen(d,'2026-02','2026-03-01').resultado,660000);
+assert.equal(F.resumen({...d,ventas:[{...base,items:[]}]},'2026-02').resultado,null);
+(async()=>{
+  const [mes,repetido]=await Promise.all([c.cargarDatosMes('2026-11'),c.cargarDatosMes('2026-11')]);
+  assert.equal(mes,repetido);
+  assert.equal(lecturas.length,5);
+  assert.equal(lecturas.find(q=>q.col==='ventas').condiciones[1][1],'<');
+  assert.equal(lecturas.find(q=>q.col==='ventas').condiciones[1][2].toISOString(),'2026-12-01T03:00:00.000Z');
+  assert.equal(mes.ventas[0]._dia,'2026-11-30');
+  assert.equal(mes.ventas[0]._online,true);
+  assert.equal(c.totalesMes(mes).pedidosConfirmados,1);
+  await c.cargarDatosMes('2026-10');
+  await c.cargarDatosMes('2026-11');
+  assert.equal(lecturas.length,9);
+  fallo=true;
+  await assert.rejects(c.cargarDatosMes('2026-09'));
+  fallo=false;
+  assert.equal((await c.cargarDatosMes('2026-09')).ventas.length,1);
+  base.origen='mostrador';
+  const n=lecturas.length;
+  const moderno=await c.cargarDatosMes('2026-08');
+  assert.equal(lecturas.length-n,3);
+  await Promise.all([moderno.leerPedidos(),moderno.leerPedidos()]);
+  assert.equal(lecturas.length-n,4);
+  console.log('OK · costos, entregas, cobros, gastos, calendario argentino, caché y reintento');
+})().catch(e=>{console.error(e); process.exitCode=1;});

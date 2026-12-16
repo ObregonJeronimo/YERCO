@@ -30,8 +30,7 @@ const _sp = n => '$' + Math.round(Number(n || 0)).toLocaleString('es-AR');
 /* ============================ FECHAS ============================ */
 
 function _mesActual() {
-  const h = new Date();
-  return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
+  return Finanzas.hoy().slice(0,7);
 }
 function _mesBounds(mes) {
   const p = mes.split('-');
@@ -60,47 +59,94 @@ function _aFecha(f) {
 }
 function _diaDe(f) {
   const d = _aFecha(f);
-  return d ? ((typeof hoyAR === 'function') ? hoyAR(d) : d.toISOString().slice(0, 10)) : null;
+  return d ? new Date(d.getTime()-10800000).toISOString().slice(0,10) : null;
 }
 
 /* ============================ CARGA ============================ */
 
-async function loadStats() {
-  if (!_statsMes) _statsMes = _mesActual();
-  const cont = document.getElementById('statsBody');
-  if (cont) cont.innerHTML = '<p style="color:var(--text-dim);font-size:0.88rem;padding:1rem 0">Cargando...</p>';
-  /* Token de peticion. statsMesNav escribe _statsMes y dispara loadStats() sin
-     esperar, asi que dos clicks rapidos en la flecha de mes dejaban dos cargas en
-     vuelo y pintaba la que terminaba ultima, que no es necesariamente la ultima
-     que se pidio (el mes que sale del cache local vuelve antes que el que va al
-     servidor). Quedaba el titulo de un mes con el calendario y los numeros de
-     otro. La respuesta que llega tarde ahora se descarta. */
-  const _req = (window._statsReq = (window._statsReq || 0) + 1);
-  const _mesPedido = _statsMes;
-  const _datos = await cargarDatosMes(_mesPedido);
-  if (_req !== window._statsReq || _statsMes !== _mesPedido) return;
-  _statsDatos = _datos;
-  renderStats();
+// Una promesa por período, compartida incluso si se navega antes de terminar la carga.
+const mesesStats = new Map();
+let fijosStats, comparadoStats;
+function statsLimpiar(){
+  mesesStats.clear();
+  fijosStats = comparadoStats = _statsDatos = _statsDiaAbierto = null;
+  window._statsReq = (window._statsReq||0)+1;
+  for(const id of ['finPanel','statsBody','statsComparativa'])document.getElementById(id)?.replaceChildren();
 }
-
-async function cargarDatosMes(mes) {
-  const b = _mesBounds(mes);
-  const vac = { ventas: [], pedidos: [] };
-  const pedir = async (col, campo, desde, hasta, tipo) => {
-    try {
-      const q = await db.collection(col).where(campo, '>=', desde).where(campo, '<=', hasta).get();
-      const out = [];
-      q.forEach(d => out.push(Object.assign({ docId: d.id, _tipo: tipo }, d.data())));
-      return out;
-    } catch (e) { console.warn('stats ' + col + ':', e); return []; }
+function statsRefrescar(){
+  statsLimpiar();
+  return loadStats();
+}
+function statsElegir(mes){
+  if(!/^20\d\d-(0[1-9]|1[012])$/.test(mes)||mes>_mesActual()) {
+    document.getElementById('statsPeriodo').value=_statsMes;
+    return;
+  }
+  _statsMes=mes;
+  _statsDiaAbierto=null;
+  return loadStats();
+}
+async function loadStats(){
+  _statsMes ||= _mesActual();
+  const mes=_statsMes, req=window._statsReq=(window._statsReq||0)+1;
+  const periodo=document.getElementById('statsPeriodo');
+  periodo.value=mes;
+  periodo.max=_mesActual();
+  document.getElementById('statsMesSig').disabled=mes>=periodo.max;
+  const panel=document.getElementById('finPanel');
+  panel.innerHTML='<p role="status">Cargando movimientos…</p>';
+  _statsDatos=null;
+  comparadoStats=null;
+  document.getElementById('statsBody').replaceChildren();
+  document.getElementById('statsComparativa').replaceChildren();
+  try{
+    const datos=await cargarDatosMes(mes);
+    if(req!==window._statsReq)return;
+    _statsDatos=datos;
+    Movimientos.abrir(datos,mes);
+    renderStats();
+  }catch(e){
+    if(req!==window._statsReq)return;
+    console.warn('Estadísticas',e.code||e.name);
+    panel.innerHTML='<p role="alert">No se pudo cargar el mes completo. Revisá la conexión y los permisos de egresos. <button class="btn btn-secondary" onclick="statsRefrescar()">Reintentar</button></p>';
+  }
+}
+function cargarDatosMes(mes) {
+  if(!mesesStats.has(mes)){
+    const promesa=consultarMes(mes);
+    mesesStats.set(mes,promesa);
+    promesa.catch(()=>{if(mesesStats.get(mes)===promesa)mesesStats.delete(mes);});
+    if(mesesStats.size>6)mesesStats.delete(mesesStats.keys().next().value);
+  }
+  return mesesStats.get(mes);
+}
+async function consultarMes(mes) {
+  const inicio=m=>new Date(m+'-01T00:00:00-03:00');
+  const leer=async(q,tipo)=>{
+    const snap=await q.get({source:'server'});
+    return snap.docs.map(d=>({...d.data(),docId:d.id,_tipo:tipo}));
   };
-  const [vMin, vMay, pedidos] = await Promise.all([
-    pedir('ventas', 'fecha', b.desde, b.hasta, 'minorista'),
-    pedir('ventasMayoristas', 'fecha', b.desde, b.hasta, 'mayorista'),
-    pedir('pedidos', 'creadoEn', b.desde, b.hasta, 'pedido')
+  const pedir=(col,campo,tipo)=>leer(db.collection(col).where(campo,'>=',inicio(mes)).where(campo,'<',inicio(_mesSumar(mes,1))),tipo);
+  const gastos=periodo=>leer(db.collection('egresos').where('periodo','==',periodo),'gasto');
+  if(!fijosStats){
+    const fijos=fijosStats=gastos('fijo');
+    fijos.catch(()=>{if(fijosStats===fijos)fijosStats=null;});
+  }
+  const [min,may,unicos,fijos]=await Promise.all([
+    pedir('ventas','fecha','minorista'),pedir('ventasMayoristas','fecha','mayorista'),
+    gastos(mes),fijosStats
   ]);
-  const d = Object.assign({}, vac, { ventas: vMin.concat(vMay), pedidos: pedidos });
-
+  const d={ventas:min.concat(may),pedidos:[],gastos:unicos.concat(fijos)};
+  d.leerPedidos=()=>{
+    if(!d.cargaPedidos){
+      d.cargaPedidos=pedir('pedidos','creadoEn','pedido').then(pedidos=>{
+        d.pedidos=pedidos;
+        d.conPedidos=true;
+      }).catch(e=>{d.cargaPedidos=null;throw e;});
+    }
+    return d.cargaPedidos;
+  };
+  if(min.some(v=>!v.origen&&!v.pedidoId))await d.leerPedidos();
   /* Qué venta nació de un pedido web. No alcanza con mirar `origen`: las ventas
      anteriores a ese campo no lo tienen, y quedarían contadas como mostrador. */
   const idsWeb = new Set();
@@ -138,7 +184,7 @@ function estadoDelDia(x) {
 function totalesMes(d) {
   const t = {
     facturado:0, count:0, local:0, localCount:0, online:0, onlineCount:0,
-    envios:0, descuentos:0, porMedio:{}, productos:{},
+    envios:0, descuentos:0, porMedio:Object.create(null), productos:Object.create(null),
     pedidosRecibidos:d.pedidos.length, pedidosConfirmados:0, pedidosCancelados:0,
     diasConVenta:0
   };
@@ -157,7 +203,7 @@ function totalesMes(d) {
     });
   });
   d.pedidos.forEach(p => {
-    if (p.estado === 'confirmado') t.pedidosConfirmados++;
+    if (p.estado === 'confirmado'||p.estado === 'entregado') t.pedidosConfirmados++;
     else if (p.estado === 'cancelado') t.pedidosCancelados++;
   });
   Object.values(d.porDia).forEach(x => { if (x.count) t.diasConVenta++; });
@@ -170,25 +216,23 @@ function totalesMes(d) {
 
 /* ============================ RENDER ============================ */
 
-async function renderStats() {
+function renderStats() {
   const cont = document.getElementById('statsBody');
   if (!cont || !_statsDatos) return;
   const t = totalesMes(_statsDatos);
-  const lbl = document.getElementById('statsMesLabel');
-  if (lbl) lbl.textContent = _mesLabel(_statsMes);
   const btnSig = document.getElementById('statsMesSig');
   if (btnSig) btnSig.disabled = _statsMes >= _mesActual();
 
   cont.innerHTML =
     renderKpis(t) +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:1rem;margin-top:1rem">' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:1rem;margin-top:1rem">' +
       renderCalendario(t) + renderDetalleDia() +
     '</div>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:1rem;margin-top:1rem">' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:1rem;margin-top:1rem">' +
       renderMedios(t) + renderOnline(t) + renderTopProductos(t) +
     '</div>';
 
-  renderComparativa(t);
+  if(!comparadoStats)document.getElementById('statsComparativa').innerHTML='<button class="btn btn-secondary" onclick="renderComparativa(totalesMes(_statsDatos))">Comparar con '+_mesLabel(_mesSumar(_statsMes,-1))+'</button>';
 }
 
 function _card(titulo, cuerpo, extra) {
@@ -221,7 +265,7 @@ function renderCalendario(t) {
   const primerDia = (b.desde.getDay() + 6) % 7;   /* lunes = 0 */
   const ultimo = b.hasta.getDate();
   const maxVenta = Math.max(1, ...Object.values(_statsDatos.porDia).map(x => x.ventas));
-  const hoy = (typeof hoyAR === 'function') ? hoyAR() : '';
+  const hoy = Finanzas.hoy();
 
   let celdas = '';
   for (let i = 0; i < primerDia; i++) celdas += '<div></div>';
@@ -305,17 +349,32 @@ function renderMedios(t) {
     const pct = Math.round((t.porMedio[k] / total) * 100);
     return '<div style="margin-bottom:0.6rem">' +
       '<div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.2rem">' +
-        '<span>' + (nombres[k] || k) + '</span>' +
+        '<span>' + esc(Object.hasOwn(nombres,k)?nombres[k]:k) + '</span>' +
         '<span style="font-weight:600">' + _sp(t.porMedio[k]) + ' <span style="color:var(--text-dim);font-weight:400">' + pct + '%</span></span></div>' +
       '<div style="height:6px;background:rgba(255,255,255,0.07);border-radius:3px;overflow:hidden">' +
         '<div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div></div>';
   }).join('');
-  return _card('Cómo cobraron', filas +
-    (t.porMedio.cuenta_corriente ? '<p style="font-size:0.76rem;color:var(--text-dim);margin-top:0.5rem;line-height:1.45">' +
-      'La cuenta corriente está facturada pero todavía no cobrada.</p>' : ''));
+  return _card('Medio de pago acordado', filas +
+    '<p style="font-size:.8rem;color:var(--text-dim)">Sin envío. Incluye ventas por cobrar.</p>');
 }
 
+async function statsPedidos(b) {
+  const d=_statsDatos;
+  b.disabled=true;
+  b.textContent='Cargando…';
+  try {
+    await d.leerPedidos();
+    if(_statsDatos===d)renderStats();
+  } catch {
+    b.disabled=false;
+    b.textContent='Reintentar la carga de pedidos';
+  }
+}
 function renderOnline(t) {
+  if(!_statsDatos.conPedidos)return _card('Tienda online',
+    _fila('Ventas web',String(t.onlineCount))+
+    _fila('Facturación web sin envío',_sp(t.online))+
+    '<button class="btn btn-secondary" onclick="statsPedidos(this)">Ver pedidos y conversión</button>');
   const pendientes = t.pedidosRecibidos - t.pedidosConfirmados - t.pedidosCancelados;
   return _card('Tienda online',
     _fila('Pedidos recibidos', String(t.pedidosRecibidos)) +
@@ -323,8 +382,8 @@ function renderOnline(t) {
     _fila('Sin resolver', String(pendientes > 0 ? pendientes : 0), pendientes > 0 ? '#e6a817' : null) +
     _fila('Cancelados', String(t.pedidosCancelados), t.pedidosCancelados ? '#e54545' : null) +
     _fila('Se convirtieron en venta', t.conversion.toFixed(0) + '%') +
-    _fila('Cobrado por envíos', _sp(t.envios)) +
-    _fila('Descuentos otorgados', _sp(t.descuentos)) +
+    _fila('Envíos facturados · todos los canales', _sp(t.envios)) +
+    _fila('Descuento general · todos los canales', _sp(t.descuentos)) +
     '<p style="font-size:0.76rem;color:var(--text-dim);margin-top:0.6rem;line-height:1.45">' +
       'Los envíos se muestran aparte: no son mercadería vendida, por eso no entran al facturado.</p>');
 }
@@ -348,21 +407,20 @@ async function renderComparativa(t) {
   const cont = document.getElementById('statsComparativa');
   if (!cont) return;
   const mesPrev = _mesSumar(_statsMes, -1);
-  /* renderStats() termina siempre aca, y statsVerDia() llama a renderStats(): tocar un
-     dia del calendario volvia a bajar el mes anterior COMPLETO del servidor (cuatro
-     consultas), asi que revisar los 30 dias del mes costaba 30 recargas y la tarjeta
-     parpadeaba en "Comparando..." para terminar mostrando el mismo numero. El mes previo
-     solo puede cambiar cuando se recarga el mes actual (loadStats reemplaza _statsDatos
-     por un objeto nuevo) o cuando se navega de mes, y las dos cosas se detectan con la
-     clave de abajo. */
-  let prev = (window._statsPrevCache
-    && window._statsPrevCache.mes === mesPrev
-    && window._statsPrevCache.base === _statsDatos) ? window._statsPrevCache.datos : null;
-  if (!prev) {
-    cont.innerHTML = '<span style="font-size:0.8rem;color:var(--text-dim)">Comparando con el mes anterior...</span>';
-    prev = await cargarDatosMes(mesPrev);
-    window._statsPrevCache = { mes: mesPrev, base: _statsDatos, datos: prev };
+  const base=_statsDatos;
+  const req=window._statsReq;
+  comparadoStats=true;
+  cont.textContent='Comparando…';
+  let prev;
+  try { prev=await cargarDatosMes(mesPrev); }
+  catch {
+    if(req===window._statsReq){
+      comparadoStats=false;
+      cont.innerHTML='<button class="btn btn-secondary" onclick="renderComparativa(totalesMes(_statsDatos))">Falló la comparación. Reintentar</button>';
+    }
+    return;
   }
+  if(base!==_statsDatos||req!==window._statsReq)return;
   const p = totalesMes(prev);
   const delta = (hoy, antes, etq, fmt) => {
     if (!antes && !hoy) return '';
@@ -392,13 +450,13 @@ async function renderComparativa(t) {
 
 function statsMesNav(n) {
   const destino = _mesSumar(_statsMes, n);
-  if (destino > _mesActual()) return;      /* el futuro no tiene datos */
+  if (destino < '2000-01' || destino > _mesActual()) return;      /* el futuro no tiene datos */
   _statsMes = destino;
   _statsDiaAbierto = null;
   loadStats();
 }
 function statsIrHoy() {
   _statsMes = _mesActual();
-  _statsDiaAbierto = (typeof hoyAR === 'function') ? hoyAR() : null;
+  _statsDiaAbierto = Finanzas.hoy();
   loadStats();
 }

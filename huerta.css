@@ -846,3 +846,25 @@ h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--h-ink); }
 .pok-wa.bono-btn { width: 100%; border: none; background: var(--h-green); cursor: pointer; font-family: inherit; font-size: .95rem; }
 .pok-wa.bono-btn:hover { background: var(--h-ink); }
 @media (prefers-reduced-motion: reduce) { .bono-regalo svg { animation: none; } }
+
+/* La foto principal y el título se pintan sin esperar la animación. */
+.hu-platos, .hu-plato, .hu-platos .stat-item, .title-line, .title-highlight { animation: none; }
+.title-highlight { isolation: isolate; }
+.title-highlight::after { animation-delay: 0s; animation-duration: .38s; }
+.hu-ligero .title-highlight::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .title-highlight::after { animation: none; } }
+.hero-badge, .hero-subtitle, .hero-buttons > * { animation-duration: .32s; animation-delay: 0s; }
+.hu-plato-btn img, .product-image img { transition: opacity .17s ease-out, transform .28s ease; }
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+    .hu-cinta.anim .hu-cinta-track, .product-card, .img-skeleton, .hero-section * { animation: none !important; }
+    .hu-cinta .hu-cinta-copia { display: none; }
+    .hu-cinta { overflow-x: auto; scrollbar-width: none; }
+    .product-card, .product-image img { transform: none !important; }
+}
+.hu-ligero .hu-cinta.anim .hu-cinta-track, .hu-ligero .hero-section *, .hu-ligero .product-card,
+.hu-ligero .img-skeleton { animation: none !important; }
+.hu-ligero .hu-cinta { overflow-x: auto; }
+.hu-ligero .hu-cinta-copia { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .hu-plato-btn img, .product-image img, .product-card { transition: none !important; }
+}

@@ -44,3 +44,9 @@ _test-*.html
 # el panel roto sale al aire (ya paso una vez: un `async` colgado que node --check
 # aprobaba y que dejaba todo el bloque de admin.html sin ejecutar).
 # Es una herramienta inerte: no expone nada ni escucha en ningun puerto.
+
+# Datos locales y pruebas sin uso en producción
+respaldos/
+publicaciones/
+tests/
+firestore-debug.log

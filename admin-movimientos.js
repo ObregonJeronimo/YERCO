@@ -1,0 +1,209 @@
+/* Vista mensual. Los filtros y la paginación solo recorren los datos en memoria. */
+const Movimientos=(()=>{
+  const {pesos,cent,hoy}=Finanzas;
+  const el=id=>document.getElementById(id);
+  const texto=s=>esc(String(s??''));
+  const fecha=d=>d.split('-').reverse().join('/');
+  const canal=v=>(v._online?'Web':'Mostrador')+(v._tipo==='mayorista'?' · Mayorista':'');
+  const tono=n=>n==null?'pend':n<0?'neg':'pos';
+  const fila=(titulo,valor,clase='')=>`<div class="fin-row"><span>${titulo}</span><b class="${clase}">${valor}</b></div>`;
+  const kpi=(titulo,valor,sub,clase='')=>`<div class="fin-card"><small>${titulo}</small><strong class="${clase}">${valor}</strong><small>${sub}</small></div>`;
+  const tabs=['Ventas','Gastos','Gastos fijos'];
+  let datos,mes,t,tab,pagina,consulta,tipo;
+  function abrir(d,m){
+    datos=d;mes=m;tab=pagina=0;consulta=tipo='';
+    pintar();
+  }
+  function pintar(){
+    t=Finanzas.resumen(datos,mes);
+    const faltan=t.incompletas;
+    el('finPanel').innerHTML=`
+      <div class="fin-grid">
+        ${kpi('Resultado del mes',pesos(t.resultado),faltan?faltan+' ventas con datos incompletos':'Ventas menos costos y gastos',tono(t.resultado))}
+        ${kpi('Ventas · envío incluido',pesos(t.total),t.ventas.length+' ventas · '+pesos(t.cobrado)+' cobrados')}
+        ${kpi('Costo de ventas',pesos(t.costo),faltan?'Parcial · faltan costos':'Productos, insumos y reparto')}
+        ${kpi('Gastos del mes',pesos(t.unicos+t.fijos),pesos(t.fijos)+' de gastos fijos')}
+      </div>
+      <div class="fin-grid fin-split">
+        <div class="fin-card">
+          ${fila('Productos vendidos, con descuentos',pesos(t.total-t.flete))}
+          ${fila('Envíos facturados',pesos(t.flete))}
+          ${fila('Por cobrar de estas ventas',pesos(t.total-t.cobrado),t.total!==t.cobrado?'pend':'')}
+          ${fila('Ganancia antes de gastos',pesos(faltan?null:t.total-t.costo))}
+        </div>
+        <div class="fin-card">
+          ${fila('Mercadería',pesos(t.mercaderia))}
+          ${fila('Insumos',pesos(t.insumos))}
+          ${fila('Reparto a cargo de YERCO',pesos(t.reparto))}
+          ${fila('Gastos únicos',pesos(t.unicos))}
+        </div>
+      </div>
+      <small>Resultado por fecha de venta, incluso si falta cobrar. Usá Actualizar para ver cambios. Los gastos se descuentan al llegar su fecha. Próximos este mes · ${pesos(t.previstos)}.</small>
+      ${faltan?'<p class="pend">Hay costos parciales. Abrí las ventas pendientes y completá los importes históricos para calcular la ganancia.</p>':''}
+      <div class="fin-head"><div class="fin-actions">${tabs.map((s,i)=>`<button type="button" aria-pressed="${tab===i}" data-tab="${i}">${s}</button>`).join('')}</div>
+        <button type="button" class="btn btn-primary" id="finNuevo">+ Registrar gasto</button></div>
+      <div id="finForm"></div>
+      <div id="finFiltros" class="fin-actions">
+        <input class="form-input" type="search" placeholder="Buscar cliente o número" aria-label="Buscar venta" id="finBuscar">
+        <select class="form-input" aria-label="Filtrar ventas" id="finTipo">
+          <option value="">Todas las ventas</option><option value="web">Web</option><option value="local">Mostrador</option>
+          <option value="may">Mayoristas</option><option value="deuda">Por cobrar</option><option value="falta">Sin costo completo</option>
+        </select>
+      </div>
+      <div id="finLista"></div>`;
+    el('finPanel').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;pagina=0;consulta=tipo='';pintar();});
+    el('finNuevo').onclick=formulario;
+    el('finFiltros').hidden=tab!==0;
+    el('finBuscar').value=consulta;
+    el('finTipo').value=tipo;
+    el('finBuscar').oninput=e=>{consulta=e.target.value;pagina=0;listar();};
+    el('finTipo').onchange=e=>{tipo=e.target.value;pagina=0;listar();};
+    listar();
+  }
+  function listar(){
+    const q=consulta.trim().toLowerCase().replace(/^#/,'');
+    const filas=tab===2?datos.gastos.filter(g=>g.fijo).sort((a,b)=>b.fecha.localeCompare(a.fecha)):
+      tab===1?t.gastos:t.ventas.filter(({v,incompleta})=>{
+        if(!String([v.numero,v.cliente].join(' ')).toLowerCase().includes(q))return false;
+        return !tipo||({web:v._online,local:!v._online,may:v._tipo==='mayorista',deuda:v.pagado===false,falta:incompleta})[tipo];
+      });
+    const n=15;
+    pagina=Math.min(pagina,Math.max(0,Math.ceil(filas.length/n)-1));
+    const visibles=filas.slice(pagina*n,(pagina+1)*n);
+    el('finLista').innerHTML=`<div class="fin-meta"><small>${filas.length} ${['ventas','gastos del mes','series de todos los meses'][tab]}</small>
+      ${filas.length>n?`<div class="fin-actions"><button id="finAnt" ${pagina?'':'disabled'}>Anterior</button> ${pagina+1} / ${Math.ceil(filas.length/n)} <button id="finSig" ${(pagina+1)*n>=filas.length?'disabled':''}>Siguiente</button></div>`:''}</div>
+      ${!visibles.length?'<p class="fin-card">Sin movimientos para mostrar.</p>':visibles.map([detalle,gasto,serie][tab]).join('')}`;
+    if(el('finAnt')){
+      el('finAnt').onclick=()=>{pagina--;listar();};
+      el('finSig').onclick=()=>{pagina++;listar();};
+    }
+    el('finLista').querySelectorAll('[data-frenar]').forEach(b=>b.onclick=()=>frenar(b,visibles[+b.dataset.frenar]));
+    el('finLista').querySelectorAll('[data-anular]').forEach(b=>b.onclick=()=>frenar(b,visibles[+b.dataset.anular].g));
+    el('finLista').querySelectorAll('[data-costos]').forEach(f=>f.onsubmit=e=>{e.preventDefault();completar(f,visibles[+f.dataset.costos]);});
+  }
+  function detalle(x,i){
+    const {v}=x;
+    const producto=p=>fila(texto(p.nombre)+' × '+texto(p.cantidad),p.costo==null||(!p.costo&&!p.costoConfirmado)?'Sin costo':pesos(cent(p.costo*p.cantidad)));
+    const entrega=Finanzas.envio(v)?(x.flete?'Envío facturado':'Envío gratis'):'Retiro';
+    return `<details class="fin-card"><summary><span>${fecha(v._dia)} · #${texto(v.numero)}<small>${canal(v)}</small></span>
+      <span>${texto(v.cliente||'Consumidor final')}<small>${texto(v.medioPago||'Sin medio')} · ${v.pagado===false?'Por cobrar':'Cobrado'}</small></span>
+      <span>${pesos(x.total)}<small>Total</small></span><span class="${tono(x.ganancia)}">${pesos(x.ganancia)}<small>Ganancia</small></span></summary>
+      <div class="fin-grid fin-split">
+        <div><h4>Costos unitarios × cantidad</h4>${(v.items||[]).map(producto).join('')}
+          ${(v.insumosUsados||[]).map(p=>producto({...p,costoConfirmado:true})).join('')}
+          ${fila('Costo de reparto',Finanzas.envio(v)&&v.costoReparto==null?'Pendiente':pesos(x.reparto))}
+          ${fila('Costo total',pesos(x.incompleta?null:x.costo))}</div>
+        <div><h4>Resultado de la venta</h4>
+          ${fila('Productos con descuentos',pesos(x.total-x.flete))}
+          ${fila(entrega,pesos(x.flete))}
+          ${fila('Total de venta',pesos(x.total))}
+          ${fila('Ganancia antes de gastos',pesos(x.ganancia),tono(x.ganancia))}</div>
+      </div>
+      ${x.falta.length?`<form data-costos="${i}"><p>Completá los costos originales por unidad en pesos. Usá 0 solo si no tuvo costo.</p>
+        ${x.falta.map((p,j)=>`<label>${texto(p.nombre)}<input required class="form-input" name="c${j}" inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>`).join('')}
+        <button class="btn btn-primary">Guardar costos</button></form>`:x.incompleta?'<p>Revisá los productos y cantidades en Ventas.</p>':''}
+      </details>`;
+  }
+  function gasto({g,dia},i){
+    return `<div class="fin-card fin-row"><span>${texto(g.nombre)}<small>${fecha(dia)} · ${g.fijo?'Mensual':'Único'}${dia>hoy()?' · Programado':''}</small></span>
+      <b>${pesos(cent(g.monto))}</b>${g.fijo?'':`<button data-anular="${i}">Anular</button>`}</div>`;
+  }
+  function serie(g,i){
+    const ahora=hoy().slice(0,7);
+    const estado=g.freno?(g.freno>ahora?'Se frena en ':'Frenado desde ')+fecha(g.freno):g.fin<ahora?'Finalizado':g.fecha.slice(0,7)>ahora?'Programado':'Activo';
+    return `<div class="fin-card"><div class="fin-row"><span>${texto(g.nombre)}<small>${fecha(g.fecha)} hasta ${fecha(g.fin)} · ${estado}</small></span><b>${pesos(cent(g.monto))} / mes</b></div>
+      ${g.freno?'':`<div class="fin-actions"><label>Frenar desde <input type="month" class="form-input" min="${g.fecha.slice(0,7)}" max="${g.fin}" value="${[g.fecha.slice(0,7),mes,g.fin].sort()[1]}"></label><button data-frenar="${i}">Frenar serie</button></div>`}</div>`;
+  }
+  function formulario(){
+    const dia=mes===hoy().slice(0,7)?hoy():mes+'-01';
+    el('finForm').innerHTML=`<form class="fin-card" id="finAlta">
+      <h4>Nuevo gasto</h4><p>Registrá gastos adicionales. No repitas la mercadería, los insumos o el reparto incluidos en las ventas.</p>
+      <label>Concepto<input name="concepto" class="form-input" required maxlength="100" placeholder="Ej. Alquiler" pattern=".*\\S.*"></label>
+      <label>Importe en pesos<input name="monto" class="form-input" required inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>
+      <label>Fecha inicial<input type="date" class="form-input" name="inicio" required min="2000-01-01" max="${hoy()}" value="${dia}"></label>
+      <label>Frecuencia<select name="modo" class="form-input"><option value="unico">Una vez</option><option value="fijo" ${tab===2?'selected':''}>Mensual</option></select></label>
+      <label>Duración en meses<input name="meses" class="form-input" required type="number" min="1" max="600" value="12"></label>
+      <div class="fin-actions"><button class="btn btn-primary">Guardar gasto</button><button type="button" id="finCancelar">Cancelar</button></div></form>`;
+    const f=el('finAlta'), c=f.elements;
+    c.modo.onchange=()=>{
+      c.meses.disabled=c.meses.parentElement.hidden=c.modo.value!=='fijo';
+      c.inicio.max=c.meses.disabled?hoy():'2099-12-31';
+    };
+    c.modo.onchange();
+    el('finCancelar').onclick=()=>el('finForm').replaceChildren();
+    f.onsubmit=e=>{
+      e.preventDefault();
+      const monto=+c.monto.value, nombre=c.concepto.value.trim(), fijo=c.modo.value==='fijo';
+      const fecha=c.inicio.value, periodo=fecha.slice(0,7);
+      const fin=fijo?_mesSumar(periodo,+c.meses.value-1):periodo;
+      if(!nombre||monto<=0||fin>'2099-12')return showAdminToast('Revisá concepto, importe y duración','error');
+      const g={monto,nombre,fecha,fijo,fin,periodo:fijo?'fijo':periodo};
+      guardar(f.querySelector('button'),async()=>{
+        const ref=await db.collection('egresos').add({...g,creadoEn:ahora(),autor:auth.currentUser.uid});
+        g.docId=ref.id;
+        if(fijo){
+          if(fijosStats)(await fijosStats).push(g);
+          for(const p of mesesStats.values())p.then(d=>{if(!d.gastos.includes(g))d.gastos.push(g);},()=>{});
+        }else if(mesesStats.has(periodo)){
+          (await mesesStats.get(periodo)).gastos.push(g);
+        }
+        tab=fijo?2:1;pagina=0;
+        if(!fijo&&mes!==periodo)statsElegir(periodo);
+      });
+    };
+  }
+  const ahora=()=>firebase.firestore.FieldValue.serverTimestamp();
+  async function guardar(btn,accion){
+    if(btn.disabled)return;
+    const base=datos;
+    btn.disabled=true;
+    try{
+      await accion();
+      if(base===_statsDatos&&base===datos)pintar();
+      showAdminToast('Movimiento guardado','success');
+    }catch(e){
+      showAdminToast('No se pudo guardar. Actualizá para revisar antes de reintentar.','error');
+      console.warn('Movimiento',e.code||e.name);
+    }finally{btn.disabled=false;}
+  }
+  async function frenar(btn,g){
+    const campo=btn.parentElement.querySelector('input');
+    if(campo&&!campo.reportValidity())return;
+    const desde=campo?.value;
+    if(g.fijo&&!desde)return;
+    const cambio=g.fijo?{freno:desde}:{anulado:true};
+    const aviso=g.fijo?'Se excluirá desde '+fecha(desde)+' inclusive. Los meses previos se conservan.':'Se quitará del resultado del mes.';
+    if(!await pedirConfirmacion(g.nombre+' · '+aviso,{titulo:g.fijo?'Frenar gasto fijo':'Anular gasto',peligro:true}))return;
+    guardar(btn,async()=>{
+      await db.collection('egresos').doc(g.docId).update({...cambio,modificadoPor:auth.currentUser.uid,modificadoEn:ahora()});
+      Object.assign(g,cambio);
+    });
+  }
+  async function completar(form,x){
+    const v=x.v, may=v._tipo==='mayorista';
+    const ref=db.collection(may?'ventasMayoristas':'ventas').doc(v.docId);
+    const importes=x.falta.map((_,j)=>+form.elements['c'+j].value);
+    if(!await pedirConfirmacion('Se guardarán los costos en esta venta. El total cobrado no cambia.',{titulo:'Confirmar costos históricos'}))return;
+    guardar(form.querySelector('button'),async()=>{
+      const cambios=await db.runTransaction(async tx=>{
+        const actual=(await tx.get(ref)).data();
+        const firma=o=>JSON.stringify([o.tipoEntrega,o.costoReparto,...[...(o.items||[]),...(o.insumosUsados||[])].map(i=>[i.id,i.nombre,i.costo,i.costoConfirmado,i.cantidad])]);
+        if(!actual||firma(actual)!==firma(v))throw Error('Venta modificada');
+        const patch={costosActualizadosEn:ahora(),costosActualizadosPor:auth.currentUser.uid};
+        x.falta.forEach(({campo,index},j)=>{
+          if(campo==='costoReparto')patch.costoReparto=importes[j];
+          else{
+            patch[campo]=actual[campo];
+            Object.assign(patch[campo][index],{costo:importes[j],costoConfirmado:true});
+          }
+        });
+        tx.update(ref,patch);
+        return patch;
+      });
+      Object.assign(v,cambios);
+      const local=may?ventasMayData.find(r=>r.id===v.docId):ventasData.find(r=>r.docId===v.docId);
+      if(local)Object.assign(local,cambios);
+    });
+  }
+  return {abrir};
+})();

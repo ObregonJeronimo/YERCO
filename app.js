@@ -92,7 +92,7 @@ function updateActiveNavLink() {
 
 function initParticles() {
     const c = document.getElementById('particles'); if (!c) return;
-    if (window.innerWidth < 768) return;
+    if (window.innerWidth < 768 || document.documentElement.classList.contains('hu-ligero') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const count = window.innerWidth < 1200 ? 6 : 10;
     for (let i = 0; i < count; i++) { const p = document.createElement('div'); p.className='particle'; p.style.left=Math.random()*100+'%'; p.style.top=Math.random()*100+'%'; p.style.animationDelay=Math.random()*15+'s'; p.style.animationDuration=(15+Math.random()*10)+'s'; p.style.width=(5+Math.random()*15)+'px'; p.style.height=p.style.width; c.appendChild(p); }
 }
@@ -109,7 +109,7 @@ function huPlatos(){
     slots.forEach((s,i)=>{
         const p=lista[i];if(!s||!p)return;
         const nom=p.nombreMostrado||p.nombre;
-        s.innerHTML='<button type="button" class="hu-plato-btn" aria-label="Ver '+esc(nom)+'"><img src="'+esc(optImg(p.imagen,300)||p.imagen)+'" alt="" decoding="async" onload="this.classList.add(\'ok\')" onerror="this.remove()"></button>';
+        s.innerHTML='<button type="button" class="hu-plato-btn" aria-label="Ver '+esc(nom)+'"><img src="'+esc(optImg(p.imagen,300)||p.imagen)+'" alt="" fetchpriority="high" decoding="async" onload="this.classList.add(\'ok\')" onerror="this.remove()"></button>';
         s.querySelector('button').addEventListener('click',()=>openProductDetailModal(p.id));
     });
 }
@@ -489,12 +489,7 @@ function renderProducts(list) {
                     return '<button class="presentacion-seg'+act+'" onclick="event.stopPropagation();selectGrupoMiembro(\''+p.id+'\',\''+m.id+'\')" data-id="'+m.id+'">'+esc(lbl)+'</button>';
                 }).join('')+
                 '</div><button class="pres-arrow pres-arrow-right" onclick="event.stopPropagation();presScroll(this,1)" aria-label="Siguiente" tabindex="-1"><i class="bi bi-chevron-right"></i></button></div>';
-            /* Precargar imágenes de las otras presentaciones (diferido) para que el cambio sea instantáneo */
-            if('requestIdleCallback' in window){
-                requestIdleCallback(()=>{miembros.forEach(m=>{if(m.id!==p.id&&m.imagen){const im=new Image();im.src=optImg(m.imagen,500)||m.imagen;}});});
-            }else{
-                setTimeout(()=>{miembros.forEach(m=>{if(m.id!==p.id&&m.imagen){const im=new Image();im.src=optImg(m.imagen,500)||m.imagen;}});},1500);
-            }
+        // Las variantes se descargan solo cuando se eligen.
         }
         const dscPct=Math.min(100,Math.max(0,p.descuento||0));
         const nombreDisplay=p.nombreMostrado||p.nombre;
@@ -508,7 +503,7 @@ function renderProducts(list) {
             badgeDesc +
             sellosHtml(p) +
             '<div class="img-skeleton"></div>' +
-            '<img src="'+esc(img)+'" alt="'+esc(nombreDisplay)+'" loading="lazy" decoding="async" onload="this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;}else{this.src=\'img/default-product.jpg\';}this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" data-orig="'+esc(p.imagen||'')+'" style="opacity:0;transition:opacity 0.3s">' +
+            '<img src="'+esc(img)+'" alt="'+esc(nombreDisplay)+'" loading="lazy" decoding="async" onload="this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" onerror="this.onerror=null;this.src=\'img/default-product.jpg\';this.style.opacity=1;this.previousElementSibling.style.display=\'none\'" style="opacity:0">' +
             (noStock?'<span class="product-stock out">Sin stock</span>':'') +
             '</div>' +
             '<div class="product-info">' +
@@ -630,19 +625,22 @@ function selectGrupoMiembro(cardId, miembroId){
     /* Título */
     const h3=card.querySelector('.product-name');
     if(h3)h3.textContent=m.nombreMostrado||m.nombre;
-    /* Imagen: precargar y cambiar con fade suave para evitar el parpadeo */
+    /* Mantener la foto hasta que esté lista la nueva */
     const imgEl=card.querySelector('.product-image img');
     if(imgEl){
         const nuevaImg=optImg(m.imagen,500)||m.imagen||'img/default-product.jpg';
         imgEl.alt=m.nombreMostrado||m.nombre;
-        imgEl.setAttribute('data-orig',m.imagen||'');
-        /* Si es la misma imagen, no hacer nada */
-        if(imgEl.src!==nuevaImg && !imgEl.src.endsWith(nuevaImg)){
-            const skel=card.querySelector('.img-skeleton');
-            if(skel)skel.style.display='none';
+        // Una nueva selección invalida cualquier descarga anterior.
+        imgEl.dataset.destino=nuevaImg;
+        if(imgEl.getAttribute('src')!==nuevaImg){
             const pre=new Image();
-            pre.onload=()=>{imgEl.style.opacity='0';setTimeout(()=>{imgEl.src=nuevaImg;imgEl.style.opacity='1';},120);};
-            pre.onerror=()=>{imgEl.src=m.imagen||'img/default-product.jpg';imgEl.style.opacity='1';};
+            const aplicar=url=>{
+                if(imgEl.dataset.destino!==nuevaImg)return;
+                imgEl.src=url;
+                imgEl.style.opacity='1';
+            };
+            pre.onload=()=>aplicar(nuevaImg);
+            pre.onerror=()=>aplicar('img/default-product.jpg');
             pre.src=nuevaImg;
         }
     }
@@ -903,7 +901,9 @@ function openProductDetailModal(id){
     const ci=carrito.find(i=>i.id===id),qty=ci?ci.cantidad:0;
     const noStock=p.stock===0;
     const maxOut=qty>=p.stock;
-    const imgsHtml=_pdmImages.length?_pdmImages.map((url,i)=>'<img src="'+esc(optImg(url,800)||url)+'" class="pdm-img'+(i===0?' active':'')+'" data-idx="'+i+'" alt="'+esc(p.nombre)+'" data-orig="'+esc(url||'')+'" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;}else{this.src=\'img/default-product.jpg\';}">').join(''):'<div class="pdm-img-placeholder"><i class="bi bi-image"></i> Sin imagen</div>';
+    const imgsHtml=_pdmImages.length?_pdmImages.map((url,i)=>
+        '<img '+(i===0?'src':'data-src')+'="'+esc(url)+'" decoding="async" class="pdm-img'+(i===0?' active':'')+'" data-idx="'+i+'" alt="'+esc(p.nombre)+'" onerror="this.onerror=null;this.src=\'img/default-product.jpg\'">'
+    ).join(''):'<div class="pdm-img-placeholder"><i class="bi bi-image"></i> Sin imagen</div>';
     const carouselNav=_pdmImages.length>1?'<button class="pdm-carousel-btn pdm-prev" onclick="pdmCarouselNav(-1)"><i class="bi bi-chevron-left"></i></button><button class="pdm-carousel-btn pdm-next" onclick="pdmCarouselNav(1)"><i class="bi bi-chevron-right"></i></button><div class="pdm-carousel-dots">'+_pdmImages.map((_,i)=>'<span class="pdm-dot'+(i===0?' active':'')+'" onclick="pdmCarouselGoTo('+i+')"></span>').join('')+'</div>':'';
     let btnContent;
     if(noStock){btnContent='<i class="bi bi-x-circle"></i> Sin stock';}
@@ -996,7 +996,10 @@ function pdmCarouselNav(delta){
 function pdmCarouselGoTo(idx){
     if(!_pdmImages.length)return;
     _pdmCurrentImgIdx=idx;
-    document.querySelectorAll('.pdm-img').forEach((el,i)=>el.classList.toggle('active',i===idx));
+    document.querySelectorAll('.pdm-img').forEach((el,i)=>{
+        if(i===idx&&el.dataset.src){el.src=el.dataset.src;delete el.dataset.src;}
+        el.classList.toggle('active',i===idx);
+    });
     document.querySelectorAll('.pdm-dot').forEach((el,i)=>el.classList.toggle('active',i===idx));
 }
 document.addEventListener('keydown',e=>{
@@ -1796,7 +1799,7 @@ function initScrollAnimations(){
        opacity y transform. Las de producto siguen quedando afuera en pantallas
        chicas, que ahi pueden ser decenas y styles.css les saca las transiciones
        a proposito. */
-    if(window.matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+    if(!('IntersectionObserver' in window)||document.documentElement.classList.contains('hu-ligero')||window.matchMedia('(prefers-reduced-motion:reduce)').matches)return;
     _scrollAnimObserver=new IntersectionObserver(entries=>{entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('animate-in');_scrollAnimObserver.unobserve(e.target);}});},{threshold:0.1,rootMargin:'0px 0px -50px 0px'});
     const s=document.createElement('style');
     s.textContent='.animate-in{opacity:1!important;transform:translateY(0)!important;}';
@@ -1861,21 +1864,20 @@ function applySiteContent(d){
     if(d.email){const fe=document.getElementById('footerEmail');if(fe){fe.textContent=d.email;fe.href='mailto:'+d.email;}}
     const ho=document.querySelector('.hero-overlay');
     if(ho){
-        if(d.heroImg&&d.heroImg.startsWith('http')){
-            const heroOptim=optImg(d.heroImg,1600);
-            /* El arranque temprano de index.html ya pudo poner esta misma imagen con
-               la URL cacheada. Volver a asignarla reiniciaria la transicion y haria
-               parpadear el hero, asi que solo se toca si cambio. */
-            if(ho.dataset.heroSrc!==heroOptim&&window.__heroPre!==heroOptim){
-                const poner=(u)=>{ho.style.backgroundImage='url('+u+')';ho.style.backgroundSize='cover';ho.style.backgroundPosition='center';ho.style.opacity='0.35';ho.dataset.heroSrc=heroOptim;};
-                const pre=new Image();pre.fetchPriority='high';
-                pre.onload=()=>poner(heroOptim);
-                pre.onerror=()=>poner(d.heroImg);
-                pre.src=heroOptim;
+            const url=typeof d.heroImg==='string'?d.heroImg:'';
+            if(ho.dataset.buscada!==url){
+                ho.dataset.buscada=url;
+                if(!url.startsWith('https://'))ho.style.backgroundImage='none';
+                else if(window.__heroPre===url)ho.style.backgroundImage='';
+                else{
+                    const pre=new Image();
+                    pre.fetchPriority='high';
+                    pre.onload=()=>{
+                        if(ho.dataset.buscada===url)ho.style.backgroundImage='url('+JSON.stringify(url)+')';
+                    };
+                    pre.src=url;
+                }
             }
-        }else{
-            ho.style.opacity='0.35';
-        }
     }
     /* Un solo <style> reutilizado: applySiteContent corre dos veces (cache y red) y
        antes cada pasada agregaba otra etiqueta al head. */

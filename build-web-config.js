@@ -27,6 +27,17 @@ async function generar() {
       if (plantilla.split('__WEB_API_KEY__').length !== 2) throw new Error('Plantilla invalida');
       return [path.join(__dirname, nombre), plantilla.replace('__WEB_API_KEY__', clave)];
     });
+    // Una lectura por build. No publicar el resto de la configuración.
+    if (process.env.VERCEL) {
+      try {
+        const foto = (await app.firestore().doc('config/siteContent').get()).get('heroImg');
+        if (typeof foto === 'string' && /^https:\/\/firebasestorage\.googleapis\.com\//.test(foto)) {
+          const inicio = path.join(__dirname, 'index.html');
+          const html = fs.readFileSync(inicio, 'utf8');
+          archivos.push([inicio, html.replace('/* hero-publico */ ""', () => JSON.stringify(foto).replace(/</g, '\\u003c'))]);
+        }
+      } catch { console.warn('Portada sin precarga inicial. Se usará Firestore al abrir.'); }
+    }
     for (const [destino, codigo] of archivos) fs.writeFileSync(destino, codigo);
   } finally {
     await app.delete();
