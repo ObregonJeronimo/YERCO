@@ -88,6 +88,9 @@ function statsElegir(mes){
 }
 async function loadStats(){
   _statsMes ||= _mesActual();
+  document.getElementById('statsControlesMes').hidden=false;
+  document.getElementById('statsVistaMes').setAttribute('aria-pressed','true');
+  document.getElementById('statsVistaAnio').setAttribute('aria-pressed','false');
   const mes=_statsMes, req=window._statsReq=(window._statsReq||0)+1;
   const periodo=document.getElementById('statsPeriodo');
   periodo.value=mes;
@@ -111,53 +114,180 @@ async function loadStats(){
     panel.innerHTML='<p role="alert">No se pudo cargar el mes completo. Revisá la conexión y los permisos de egresos. <button class="btn btn-secondary" onclick="statsRefrescar()">Reintentar</button></p>';
   }
 }
-function cargarDatosMes(mes) {
-  if(!mesesStats.has(mes)){
-    const promesa=consultarMes(mes);
-    mesesStats.set(mes,promesa);
-    promesa.catch(()=>{if(mesesStats.get(mes)===promesa)mesesStats.delete(mes);});
-    if(mesesStats.size>6)mesesStats.delete(mesesStats.keys().next().value);
+// Los períodos ya consultados se reutilizan al pasar del año al detalle y viceversa.
+// La clasificación de pedidos antiguos sólo se necesita para el detalle mensual.
+function cargarPeriodosStats(periodos){
+  const pendientes=[];
+  for(let i=0;i<periodos.length;){
+    const mes=periodos[i];
+    if(mesesStats.has(mes)){
+      pendientes.push(mesesStats.get(mes));
+      i++;
+      continue;
+    }
+    const inicio=i;
+    while(i<periodos.length&&!mesesStats.has(periodos[i]))i++;
+    const faltan=periodos.slice(inicio,i);
+    const carga=consultarPeriodosStats(faltan);
+    for(const m of faltan){
+      const p=carga.then(datos=>datos.get(m));
+      mesesStats.set(m,p);
+      p.catch(()=>{if(mesesStats.get(m)===p)mesesStats.delete(m);});
+      pendientes.push(p);
+    }
   }
-  return mesesStats.get(mes);
+  // Máximo dos años. No desalojar los meses que se están mostrando.
+  for(const m of mesesStats.keys()){
+    if(mesesStats.size<=24)break;
+    if(m!==_statsMes&&!periodos.includes(m))mesesStats.delete(m);
+  }
+  return Promise.all(pendientes);
 }
-async function consultarMes(mes) {
+async function cargarDatosMes(mes){
+  const [d]=await cargarPeriodosStats([mes]);
+  if(d.ventas.some(v=>v._tipo==='minorista'&&!v.origen&&!v.pedidoId))await d.leerPedidos();
+  if(!d.porDia){
+    const idsWeb=new Set(d.pedidos.map(p=>p.ventaId).filter(Boolean));
+    for(const v of d.ventas){
+      v._online=v.origen==='web'||idsWeb.has(v.docId)||!!v.pedidoId;
+      v._neto=typeof netoVenta==='function'?netoVenta(v):Number(v.total||0)-Number(v.envio||0);
+    }
+    d.porDia=agruparPorDia(d);
+  }
+  return d;
+}
+async function consultarPeriodosStats(periodos){
+  const desde=periodos[0],hasta=_mesSumar(periodos[periodos.length-1],1);
   const inicio=m=>new Date(m+'-01T00:00:00-03:00');
   const leer=async(q,tipo)=>{
     const snap=await q.get({source:'server'});
     return snap.docs.map(d=>({...d.data(),docId:d.id,_tipo:tipo}));
   };
-  const pedir=(col,campo,tipo)=>leer(db.collection(col).where(campo,'>=',inicio(mes)).where(campo,'<',inicio(_mesSumar(mes,1))),tipo);
-  const gastos=periodo=>leer(db.collection('egresos').where('periodo','==',periodo),'gasto');
+  const pedir=(col,campo,tipo,a,b)=>leer(db.collection(col).where(campo,'>=',inicio(a)).where(campo,'<',inicio(b)),tipo);
+  const gastos=db.collection('egresos');
   if(!fijosStats){
-    const fijos=fijosStats=gastos('fijo');
+    const fijos=fijosStats=leer(gastos.where('periodo','==','fijo'),'gasto');
     fijos.catch(()=>{if(fijosStats===fijos)fijosStats=null;});
   }
-  const [min,may,unicos,fijos]=await Promise.all([
-    pedir('ventas','fecha','minorista'),pedir('ventasMayoristas','fecha','mayorista'),
-    gastos(mes),fijosStats
+  const unicos=periodos.length===1?db.collection('egresos').where('periodo','==',desde):
+    db.collection('egresos').where('periodo','>=',desde).where('periodo','<',hasta);
+  const [min,may,egresos,fijos]=await Promise.all([
+    pedir('ventas','fecha','minorista',desde,hasta),pedir('ventasMayoristas','fecha','mayorista',desde,hasta),
+    leer(unicos,'gasto'),fijosStats
   ]);
-  const d={ventas:min.concat(may),pedidos:[],gastos:unicos.concat(fijos)};
-  d.leerPedidos=()=>{
-    if(!d.cargaPedidos){
-      d.cargaPedidos=pedir('pedidos','creadoEn','pedido').then(pedidos=>{
-        d.pedidos=pedidos;
-        d.conPedidos=true;
-      }).catch(e=>{d.cargaPedidos=null;throw e;});
-    }
-    return d.cargaPedidos;
-  };
-  if(min.some(v=>!v.origen&&!v.pedidoId))await d.leerPedidos();
-  /* Qué venta nació de un pedido web. No alcanza con mirar `origen`: las ventas
-     anteriores a ese campo no lo tienen, y quedarían contadas como mostrador. */
-  const idsWeb = new Set();
-  d.pedidos.forEach(p => { if (p.ventaId) idsWeb.add(p.ventaId); });
-  d.ventas.forEach(v => {
-    v._online = (v.origen === 'web') || idsWeb.has(v.docId) || !!v.pedidoId;
-    v._dia = _diaDe(v.fecha);
-    v._neto = (typeof netoVenta === 'function') ? netoVenta(v) : (Number(v.total || 0) - Number(v.envio || 0));
+  const porMes=new Map();
+  for(const mes of periodos){
+    const d={ventas:[],pedidos:[],gastos:[...fijos]};
+    d.leerPedidos=()=>{
+      if(!d.cargaPedidos){
+        d.cargaPedidos=pedir('pedidos','creadoEn','pedido',mes,_mesSumar(mes,1)).then(pedidos=>{
+          d.pedidos=pedidos;
+          d.conPedidos=true;
+        }).catch(e=>{d.cargaPedidos=null;throw e;});
+      }
+      return d.cargaPedidos;
+    };
+    porMes.set(mes,d);
+  }
+  for(const v of min.concat(may)){
+    v._dia=_diaDe(v.fecha);
+    porMes.get(v._dia.slice(0,7)).ventas.push(v);
+  }
+  for(const g of egresos)porMes.get(g.periodo).gastos.push(g);
+  return porMes;
+}
+
+/* Ganancias por mes. El mismo cierre que en la ficha del mes, en centavos. */
+async function gananciasDelAnio(anio,hoy=Finanzas.hoy()){
+  if(!Number.isInteger(anio)||anio<2000||anio>Number(hoy.slice(0,4)))throw Error('Año inválido');
+  const n=anio===Number(hoy.slice(0,4))?Number(hoy.slice(5,7)):12;
+  const meses=Array.from({length:n},(_,i)=>anio+'-'+String(i+1).padStart(2,'0'));
+  const datos=await cargarPeriodosStats(meses);
+  const anual={total:0,costo:0,gastos:0,cantidad:0,incompletas:0,estimadas:0};
+  const filas=datos.map((d,i)=>{
+    const mes=meses[i],r=Finanzas.resumen(d,mes,hoy);
+    const fila={mes,total:r.total,costo:r.costo,gastos:r.unicos+r.fijos,cantidad:r.ventas.length,
+      incompletas:r.incompletas,estimadas:r.estimadas,resultado:r.resultado};
+    for(const k of Object.keys(anual))anual[k]+=fila[k];
+    fila.saldo=fila.total-fila.costo-fila.gastos;
+    return fila;
   });
-  d.porDia = agruparPorDia(d);
-  return d;
+  anual.saldo=anual.total-anual.costo-anual.gastos;
+  anual.resultado=anual.incompletas?null:anual.saldo;
+  return {anio,filas:filas.reverse(),anual};
+}
+function tablaGanancias({anio,filas,anual}){
+  const {pesos}=Finanzas;
+  const tono=r=>r.incompletas?'pend':r.saldo<0?'neg':r.saldo>0?'pos':'';
+  const titulo=anual.incompletas?'Saldo parcial':(anual.saldo<0?'Pérdida':'Ganancia')+(anual.estimadas?' estimada':' neta');
+  const maximo=Math.max(1,...filas.map(r=>Math.abs(r.saldo)));
+  const rotulo=n=>n===1?'1 venta':n+' ventas';
+  const cabecera=`<div class="ga-cifras fin-card">
+    <div><span>${titulo} · ${anio}</span><strong class="${tono(anual)}">${pesos(anual.saldo)}</strong></div>
+    <div><span>Ventas con envío</span><b>${pesos(anual.total)}</b></div>
+    <div><span>Costos registrados</span><b>${pesos(anual.costo)}</b></div>
+    <div><span>Gastos del año</span><b>${pesos(anual.gastos)}</b></div>
+  </div>`;
+  const notas=[];
+  if(anual.incompletas)notas.push(`<span class="pend">${rotulo(anual.incompletas)} con datos pendientes.</span> Los saldos parciales solo descuentan los costos registrados.`);
+  if(anual.estimadas)notas.push(`<span class="fin-est">${rotulo(anual.estimadas)} con costos estimados.</span>`);
+  const fila=r=>{
+    const mes=_mesBounds(r.mes).desde.toLocaleDateString('es-AR',{month:'long'});
+    const etiqueta=mes.charAt(0).toUpperCase()+mes.slice(1);
+    const sinDatos=!r.cantidad&&!r.gastos;
+    const pendientes=r.incompletas?' · '+r.incompletas+' por completar':'';
+    const estado=[r.incompletas?'Parcial':'',r.estimadas?'Estimado':''].filter(Boolean).join(' · ');
+    return `<tr class="${sinDatos?'ga-vacio':''}">
+      <th scope="row"><button type="button" data-mes="${r.mes}" aria-label="Ver ${etiqueta} de ${anio}">${etiqueta} <span aria-hidden="true">›</span></button>
+        <small>${sinDatos?'Sin movimientos':rotulo(r.cantidad)+pendientes}</small></th>
+      <td data-label="Ventas">${pesos(r.total)}</td>
+      <td data-label="Costos">${pesos(r.costo)}</td>
+      <td data-label="Gastos">${pesos(r.gastos)}</td>
+      <td class="ga-resultado ${tono(r)}"><b>${pesos(r.saldo)}</b>
+        ${estado?`<small class="${r.incompletas?'pend':'fin-est'}">${estado}</small>`:''}
+        <div aria-hidden="true"><i style="width:${100*Math.abs(r.saldo)/maximo}%"></i></div>
+      </td></tr>`;
+  };
+  return cabecera+(notas.length?'<p class="ga-notas">'+notas.join(' ')+'</p>':'')+
+    `<div class="ga-lista"><table aria-label="Ganancias por mes de ${anio}">
+      <thead><tr><th>Mes</th><th>Ventas</th><th>Costos</th><th>Gastos</th><th>Resultado</th></tr></thead>
+      <tbody>${filas.map(fila).join('')}</tbody>
+    </table></div>
+    <p>Las ventas incluyen envíos y saldos por cobrar. Se descuentan mercadería, insumos, reparto y gastos únicos y fijos hasta la fecha.</p>`;
+}
+async function statsGanancias(anio=Number((_statsMes||_mesActual()).slice(0,4)),refrescar=false){
+  if(refrescar)statsLimpiar();
+  _statsDatos=null;
+  const req=window._statsReq=(window._statsReq||0)+1;
+  const actual=Number(_mesActual().slice(0,4));
+  const panel=document.getElementById('finPanel');
+  document.getElementById('statsControlesMes').hidden=true;
+  document.getElementById('statsVistaMes').setAttribute('aria-pressed','false');
+  document.getElementById('statsVistaAnio').setAttribute('aria-pressed','true');
+  document.getElementById('statsBody').hidden=document.getElementById('statsComparativa').hidden=true;
+  const opciones=Array.from({length:actual-1999},(_,i)=>actual-i);
+  panel.innerHTML=`<div class="fin-head ga-head"><h3>Comparación mensual</h3>
+    <div class="fin-actions">
+      <select class="form-input" id="gaAnio" aria-label="Año de ganancias">${opciones.map(a=>`<option ${a===anio?'selected':''}>${a}</option>`).join('')}</select>
+      <button type="button" id="gaActualizar">Actualizar</button>
+    </div></div><div id="gaDatos" aria-live="polite">Calculando resultados…</div>`;
+  document.getElementById('gaAnio').onchange=e=>statsGanancias(Number(e.target.value));
+  document.getElementById('gaActualizar').onclick=()=>statsGanancias(anio,true);
+  const cont=document.getElementById('gaDatos');
+  try{
+    const informe=await gananciasDelAnio(anio);
+    if(req!==window._statsReq)return;
+    cont.innerHTML=tablaGanancias(informe);
+    cont.querySelectorAll('[data-mes]').forEach(b=>b.onclick=()=>{
+      statsElegir(b.dataset.mes);
+      document.getElementById('sec-stats').scrollIntoView({block:'start'});
+    });
+  }catch(e){
+    if(req!==window._statsReq)return;
+    console.warn('Ganancias',e.code||e.name);
+    cont.innerHTML='<p role="alert">No se pudo calcular el año completo. <button type="button">Reintentar</button></p>';
+    cont.querySelector('button').onclick=()=>statsGanancias(anio);
+  }
 }
 
 function agruparPorDia(d) {

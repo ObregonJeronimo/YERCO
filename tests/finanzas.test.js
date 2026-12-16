@@ -10,7 +10,7 @@ const db={collection(col){
     assert.equal(opts.source,'server');
     lecturas.push({col,condiciones});
     if(fallo&&col==='ventas')throw Error('sin conexión');
-    const docs=col==='ventas'?[{id:'v',data:()=>({...base,fecha:new Date('2026-12-01T02:59:59.999Z')})}]:
+    const docs=col==='ventas'?[{id:'v',data:()=>({...base,fecha:new Date(condiciones[1][2].getTime()-1)})}]:
       col==='pedidos'?[{id:'p',data:()=>({estado:'entregado',ventaId:'v'})}]:[];
     return {docs};
   }};

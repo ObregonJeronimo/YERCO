@@ -675,8 +675,12 @@
 </div></div>
     <div class="section-content" id="sec-stats">
       <div class="fin-head">
-        <h3>Estadísticas</h3>
-        <div class="fin-actions">
+        <div class="ga-modos">
+          <h3>Estadísticas</h3>
+          <button type="button" id="statsVistaMes" aria-pressed="true" onclick="loadStats()">Resumen del mes</button>
+          <button type="button" id="statsVistaAnio" aria-pressed="false" onclick="statsGanancias()">Ganancias por mes</button>
+        </div>
+        <div class="fin-actions" id="statsControlesMes">
           <button class="btn btn-secondary" onclick="statsMesNav(-1)" aria-label="Mes anterior">‹</button>
           <input type="month" id="statsPeriodo" aria-label="Mes de análisis" min="2000-01" class="form-input" onchange="statsElegir(this.value)">
           <button class="btn btn-secondary" id="statsMesSig" onclick="statsMesNav(1)" aria-label="Mes siguiente">›</button>
