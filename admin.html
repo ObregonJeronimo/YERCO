@@ -837,7 +837,7 @@
             </select>
             <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:0.82rem;cursor:pointer;color:var(--text-dim)"><input type="checkbox" id="ventaPagado" checked> Ya pag&oacute;</label>
           </div>
-          <div class="form-group"><label>Fecha</label><input type="date" class="form-input" id="ventaFecha"></div>
+          <div class="form-group"><label>Fecha</label><input type="date" class="form-input" id="ventaFecha" onchange="renderVentaItems()"></div>
           <div class="form-group"><label>Tipo de entrega</label>
             <div class="entrega-toggle">
               <button type="button" class="entrega-btn active" data-entrega="envio" onclick="setVentaEntrega('envio')"><i class="bi bi-truck"></i> Con env&iacute;o</button>
@@ -2611,7 +2611,7 @@ function deltasDeItems(items,signo){
             return {subtotal,descuentoPct,descuentoMonto,subtotalConDesc,envio,puntosMonto,total:subtotalConDesc-puntosMonto+envio};
         }
         function openVentaModal(){Finanzas.iniciarReparto('vReparto');editingVentaId=null;editingVentaOriginal=null;ventaItems=[];_ventaEnvioBase=null;(function(){const d=document.getElementById('ventaEnvioDir'),r=document.getElementById('ventaEnvioRes');if(d)d.value='';if(r)r.textContent='';const c=document.getElementById('ventaEnvioCalc');if(c)c.style.display='flex';})();ventaClienteSelected=true;ventaInsumosUsados=[];ventaTipoEntrega='envio';window._pedidoCuponVenta=null;window._pedidoPuntosVenta=null;{const _pr=document.getElementById('ventaPuntosRow');if(_pr)_pr.remove();}const cuponRowOld=document.getElementById('ventaCuponRow');if(cuponRowOld)cuponRowOld.remove();const acOld=document.getElementById('ventaAuthCard');if(acOld)acOld.style.display='none';const cwOld=document.querySelector('#ventaModal .cliente-select-wrap');if(cwOld)cwOld.style.display='';document.getElementById('ventaFecha').value=hoyAR();document.getElementById('ventaCliente').value='';document.getElementById('ventaClienteId').value='';document.getElementById('ventaMedio').value='Efectivo';_pagoSegunMedio('ventaMedio','ventaPagado');document.querySelectorAll('#ventaModal .entrega-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-entrega')==='envio'));/* Update titulo y boton */const tituloEl=document.querySelector('#ventaModal .modal-header h3');if(tituloEl)tituloEl.innerHTML='<i class="bi bi-cart-plus"></i> Nueva Venta';const btnSave=document.getElementById('saveVentaBtn');if(btnSave)btnSave.innerHTML='<i class="bi bi-check-lg"></i> Registrar Venta';const dcInput=document.getElementById('ventaDescuentoPct');if(dcInput)dcInput.value='0';const dcMon=document.getElementById('ventaDescuentoMonto');if(dcMon)dcMon.value='0';_ventaDescMonto=null;renderVentaItems();renderVentaInsumosUsados();filterVentaProducts();if(!allClientes.length)loadClientes();if(!clientesAuthData.length){db.collection('clientesAuth').orderBy('nombre').get().then(snap=>{clientesAuthData=snap.docs.map(d=>({uid:d.id,...d.data()}));}).catch(()=>{});}if(!insumosData.length){db.collection('insumos').orderBy('nombre').get().then(snap=>{insumosData=snap.docs.map(d=>({id:d.id,...d.data()}));refreshVentaInsumosSelect();}).catch(()=>{});}else{refreshVentaInsumosSelect();}document.getElementById('ventaModal').classList.add('show');}
-        async function openEditVentaModal(docId){const v=ventasData.find(x=>x.docId===docId);if(!v){showAdminToast('Venta no encontrada','error');return;}Finanzas.iniciarReparto('vReparto',v);editingVentaId=docId;_ventaEnvioBase=_envioBaseDe(v);(function(){const d=document.getElementById('ventaEnvioDir'),r=document.getElementById('ventaEnvioRes');if(d)d.value='';if(r)r.textContent='';const c=document.getElementById('ventaEnvioCalc');if(c)c.style.display='flex';})();editingVentaOriginal=JSON.parse(JSON.stringify({items:v.items||[],insumosUsados:v.insumosUsados||[],tipoEntrega:v.tipoEntrega||'envio',stockDescontado:!!v.stockDescontado}));/* Cargar productos e insumos si faltan */if(!allProducts.length)await loadProducts();if(!insumosData.length){try{const snap=await db.collection('insumos').orderBy('nombre').get();insumosData=snap.docs.map(d=>({id:d.id,...d.data()}));}catch(e){}}if(!allClientes.length)loadClientes();/* Precargar campos */ventaItems=(v.items||[]).map(i=>({id:i.id,nombre:i.nombre,precio:i.precio||0,costo:i.costo||0,costoConfirmado:!!i.costoConfirmado,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0}));ventaInsumosUsados=(v.insumosUsados||[]).map(u=>{const i=insumosData.find(x=>x.id===u.id);return{id:u.id,nombre:u.nombre,costo:u.costo??null,cantidad:u.cantidad||1,stockActual:i?Number(i.stockActual||0)+Number(u.cantidad||0):Number(u.cantidad||0)};});/* nota: para validar el stock al editar, sumamos lo que ya estaba descontado para esta venta a lo que hay actualmente */ventaTipoEntrega=v.tipoEntrega||'envio';ventaClienteSelected=true;document.getElementById('ventaCliente').value=v.cliente||'Consumidor Final';/* El uid del cliente registrado vive en clienteAuthUid, no en clienteId: precargando solo clienteId el input oculto quedaba VACIO, y al guardar cualquier cambio (por ejemplo pasar de Efectivo a Transferencia) saveVenta lee ese mismo input y escribe clienteId:null Y clienteAuthUid:null, con lo que la venta se desengancha del cliente para siempre y deja de aparecer en su ficha (admin.html:1265). El formato 'auth:<uid>' es el que ya usa el flujo de pedido a venta. */document.getElementById('ventaClienteId').value=v.clienteAuthUid?('auth:'+v.clienteAuthUid):(v.clienteId||'');document.getElementById('ventaMedio').value=v.medioPago||'Efectivo';document.getElementById('ventaPagado').checked=ventaPagada(v);/* Fecha en formato YYYY-MM-DD */const fechaObj=v.fecha instanceof Date?v.fecha:new Date(v.fecha);const yyyy=fechaObj.getFullYear(),mm=String(fechaObj.getMonth()+1).padStart(2,'0'),dd=String(fechaObj.getDate()).padStart(2,'0');document.getElementById('ventaFecha').value=yyyy+'-'+mm+'-'+dd;document.querySelectorAll('#ventaModal .entrega-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-entrega')===ventaTipoEntrega));/* Cambiar titulo y texto del boton */const tituloEl=document.querySelector('#ventaModal .modal-header h3');if(tituloEl)tituloEl.innerHTML='<i class="bi bi-pencil"></i> Editar Venta #'+nroVta(v.numero||0);const btnSave=document.getElementById('saveVentaBtn');if(btnSave)btnSave.innerHTML='<i class="bi bi-check-lg"></i> Guardar cambios';const dcInput=document.getElementById('ventaDescuentoPct');if(dcInput)dcInput.value=v.descuentoPct||0;const dcMon=document.getElementById('ventaDescuentoMonto');if(dcMon)dcMon.value=v.descuentoMonto||0;_ventaDescMonto=v.descuentoFijo?(Number(v.descuentoMonto)||0):null;
+        async function openEditVentaModal(docId){const v=ventasData.find(x=>x.docId===docId);if(!v){showAdminToast('Venta no encontrada','error');return;}Finanzas.iniciarReparto('vReparto',v);editingVentaId=docId;_ventaEnvioBase=_envioBaseDe(v);(function(){const d=document.getElementById('ventaEnvioDir'),r=document.getElementById('ventaEnvioRes');if(d)d.value='';if(r)r.textContent='';const c=document.getElementById('ventaEnvioCalc');if(c)c.style.display='flex';})();editingVentaOriginal=JSON.parse(JSON.stringify({items:v.items||[],insumosUsados:v.insumosUsados||[],tipoEntrega:v.tipoEntrega,envio:v.envio,envioGratis:v.envioGratis,costoReparto:v.costoReparto,stockDescontado:!!v.stockDescontado}));/* Cargar productos e insumos si faltan */if(!allProducts.length)await loadProducts();if(!insumosData.length){try{const snap=await db.collection('insumos').orderBy('nombre').get();insumosData=snap.docs.map(d=>({id:d.id,...d.data()}));}catch(e){}}if(!allClientes.length)loadClientes();/* Precargar campos */ventaItems=(v.items||[]).map(i=>({id:i.id,nombre:i.nombre,precio:i.precio||0,costo:i.costo??null,costoConfirmado:i.costoConfirmado===true,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0}));ventaInsumosUsados=(v.insumosUsados||[]).map(u=>{const i=insumosData.find(x=>x.id===u.id);return{id:u.id,nombre:u.nombre,costo:u.costo??null,cantidad:u.cantidad||1,stockActual:i?Number(i.stockActual||0)+Number(u.cantidad||0):Number(u.cantidad||0)};});/* nota: para validar el stock al editar, sumamos lo que ya estaba descontado para esta venta a lo que hay actualmente */ventaTipoEntrega=v.tipoEntrega||'envio';ventaClienteSelected=true;document.getElementById('ventaCliente').value=v.cliente||'Consumidor Final';/* El uid del cliente registrado vive en clienteAuthUid, no en clienteId: precargando solo clienteId el input oculto quedaba VACIO, y al guardar cualquier cambio (por ejemplo pasar de Efectivo a Transferencia) saveVenta lee ese mismo input y escribe clienteId:null Y clienteAuthUid:null, con lo que la venta se desengancha del cliente para siempre y deja de aparecer en su ficha (admin.html:1265). El formato 'auth:<uid>' es el que ya usa el flujo de pedido a venta. */document.getElementById('ventaClienteId').value=v.clienteAuthUid?('auth:'+v.clienteAuthUid):(v.clienteId||'');document.getElementById('ventaMedio').value=v.medioPago||'Efectivo';document.getElementById('ventaPagado').checked=ventaPagada(v);/* Fecha en formato YYYY-MM-DD */const fechaObj=v.fecha instanceof Date?v.fecha:new Date(v.fecha);const yyyy=fechaObj.getFullYear(),mm=String(fechaObj.getMonth()+1).padStart(2,'0'),dd=String(fechaObj.getDate()).padStart(2,'0');document.getElementById('ventaFecha').value=yyyy+'-'+mm+'-'+dd;document.querySelectorAll('#ventaModal .entrega-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-entrega')===ventaTipoEntrega));/* Cambiar titulo y texto del boton */const tituloEl=document.querySelector('#ventaModal .modal-header h3');if(tituloEl)tituloEl.innerHTML='<i class="bi bi-pencil"></i> Editar Venta #'+nroVta(v.numero||0);const btnSave=document.getElementById('saveVentaBtn');if(btnSave)btnSave.innerHTML='<i class="bi bi-check-lg"></i> Guardar cambios';const dcInput=document.getElementById('ventaDescuentoPct');if(dcInput)dcInput.value=v.descuentoPct||0;const dcMon=document.getElementById('ventaDescuentoMonto');if(dcMon)dcMon.value=v.descuentoMonto||0;_ventaDescMonto=v.descuentoFijo?(Number(v.descuentoMonto)||0):null;
             /* Restaurar cupón si la venta lo tiene */
             window._pedidoCuponVenta=v.cupon||null;
             window._pedidoPuntosVenta=Number(v.puntosDescuento)>0?{usar:Number(v.puntosUsados)||0,descuento:Number(v.puntosDescuento)}:null;
@@ -2747,7 +2747,7 @@ function deltasDeItems(items,signo){
             if(i)i.value='';
             filterVentaMayProducts();
         };
-        function addVentaItem(id){const existing=ventaItems.find(i=>i.id===id);if(existing){existing.cantidad++;renderVentaItems();return;}const p=allProducts.find(x=>x.id===id);if(!p)return;ventaItems.push({id:p.id,nombre:p.nombre,precio:p.precio,costo:p.costo||0,cantidad:1,descuento:p.descuento||0});renderVentaItems();}
+        function addVentaItem(id){const existing=ventaItems.find(i=>i.id===id);if(existing){existing.cantidad++;renderVentaItems();return;}const p=allProducts.find(x=>x.id===id);if(!p)return;ventaItems.push({id:p.id,nombre:p.nombre,precio:p.precio,costo:p.costo??null,cantidad:1,descuento:p.descuento||0});renderVentaItems();}
         function removeVentaItem(id){ventaItems=ventaItems.filter(i=>i.id!==id);renderVentaItems();}
         function updateVentaQty(id,val){const item=ventaItems.find(i=>i.id===id);if(item){item.cantidad=Math.max(1,parseInt(val)||1);}renderVentaItems();}
         /* Subtotal de items (con los descuentos por item), sobre el que se calcula el
@@ -2812,7 +2812,7 @@ function deltasDeItems(items,signo){
                 }else{
                     bh+='<div class="venta-subtotal-row" style="font-style:italic"><span><i class="bi bi-shop"></i> Retiro en local</span><span>sin cargo</span></div>';
                 }
-                bh+=Finanzas.anticipo(ventaItems,ventaInsumosUsados,ventaTipoEntrega,t,'vReparto');
+                bh+=Finanzas.anticipo(ventaItems,ventaInsumosUsados,ventaTipoEntrega,t,'vReparto',document.getElementById('ventaFecha').value,editingVentaId?editingVentaOriginal:null);
                 bh+='</div>';
                 bd.innerHTML=bh;
             }
@@ -2860,15 +2860,18 @@ function deltasDeItems(items,signo){
             throw new Error('No se pudo generar un id unico para la resena');
         }
 
-        async function saveVenta(){if(!ventaClienteSelected){showAdminToast('Selecciona un cliente de la lista','error');document.getElementById('ventaCliente').focus();return;}if(!ventaItems.length){showAdminToast('Agrega al menos un producto','error');return;}const isEdit=!!editingVentaId;/* Para edicion: el "stock disponible" para validar es stockActual + cantidad del original (que ya esta descontada y vamos a devolver) */const originalInsumos={};if(isEdit&&editingVentaOriginal&&editingVentaOriginal.insumosUsados){editingVentaOriginal.insumosUsados.forEach(u=>{originalInsumos[u.id]=Number(u.cantidad||0);});}for(const u of ventaInsumosUsados){const i=insumosData.find(x=>x.id===u.id);if(!i){showAdminToast('Insumo "'+u.nombre+'" ya no existe','error');return;}const stockEfectivo=Number(i.stockActual||0)+(originalInsumos[u.id]||0);if(u.cantidad>stockEfectivo){showAdminToast('Stock insuficiente de "'+u.nombre+'" (hay '+stockEfectivo+', usas '+u.cantidad+')','error');return;}}const btn=document.getElementById('saveVentaBtn');btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Guardando...';try{const totales=calcularTotalesVenta();const subtotalProductos=totales.subtotal;const envio=totales.envio;const total=totales.total;const now=new Date();const fechaStr=document.getElementById('ventaFecha').value;const fechaParts=fechaStr.split('-');const fechaVenta=new Date(fechaParts[0],fechaParts[1]-1,fechaParts[2],now.getHours(),now.getMinutes(),now.getSeconds());if(isEdit){/* === MODO EDICION === */const ventaPrevia=ventasData.find(x=>x.docId===editingVentaId);const numActual=ventaPrevia?ventaPrevia.numero:0;/* 1. Devolver stock de insumos originales */const stockUpdates={};(editingVentaOriginal.insumosUsados||[]).forEach(u=>{stockUpdates[u.id]=(stockUpdates[u.id]||0)+Number(u.cantidad||0);});/* 2. Restar stock de insumos nuevos */ventaInsumosUsados.forEach(u=>{stockUpdates[u.id]=(stockUpdates[u.id]||0)-Number(u.cantidad||0);});/* 3. Aplicar deltas al stock */await aplicarStockInsumos(stockUpdates);/* 3b. Stock de productos: devolver los del original y descontar los nuevos.
+        async function saveVenta(){if(!ventaClienteSelected){showAdminToast('Selecciona un cliente de la lista','error');document.getElementById('ventaCliente').focus();return;}if(!ventaItems.length){showAdminToast('Agrega al menos un producto','error');return;}const isEdit=!!editingVentaId;/* Para edicion: el "stock disponible" para validar es stockActual + cantidad del original (que ya esta descontada y vamos a devolver) */const originalInsumos={};if(isEdit&&editingVentaOriginal&&editingVentaOriginal.insumosUsados){editingVentaOriginal.insumosUsados.forEach(u=>{originalInsumos[u.id]=Number(u.cantidad||0);});}for(const u of ventaInsumosUsados){const i=insumosData.find(x=>x.id===u.id);if(!i){showAdminToast('Insumo "'+u.nombre+'" ya no existe','error');return;}const stockEfectivo=Number(i.stockActual||0)+(originalInsumos[u.id]||0);if(u.cantidad>stockEfectivo){showAdminToast('Stock insuficiente de "'+u.nombre+'" (hay '+stockEfectivo+', usas '+u.cantidad+')','error');return;}}const btn=document.getElementById('saveVentaBtn');const modal=document.getElementById('ventaModal');modal.inert=true;btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Guardando...';try{const totales=calcularTotalesVenta();const subtotalProductos=totales.subtotal;const envio=totales.envio;const total=totales.total;const now=new Date();const fechaStr=document.getElementById('ventaFecha').value;const fechaParts=fechaStr.split('-');const fechaVenta=new Date(fechaParts[0],fechaParts[1]-1,fechaParts[2],now.getHours(),now.getMinutes(),now.getSeconds());
+const lineas=await Finanzas.prepararLineas(ventaItems,ventaInsumosUsados,fechaStr,isEdit?editingVentaOriginal:null);
+if(isEdit){/* === MODO EDICION === */const ventaPrevia=ventasData.find(x=>x.docId===editingVentaId);const numActual=ventaPrevia?ventaPrevia.numero:0;/* 1. Devolver stock de insumos originales */const stockUpdates={};(editingVentaOriginal.insumosUsados||[]).forEach(u=>{stockUpdates[u.id]=(stockUpdates[u.id]||0)+Number(u.cantidad||0);});/* 2. Restar stock de insumos nuevos */ventaInsumosUsados.forEach(u=>{stockUpdates[u.id]=(stockUpdates[u.id]||0)-Number(u.cantidad||0);});/* Stock de productos: devolver los del original y descontar los nuevos.
    Solo se devuelve si la venta original REALMENTE habia descontado (stockDescontado).
    Sin ese guardia, editar una venta anterior a esta funcion inflaria el stock
    devolviendo mercaderia que nunca se habia restado. */
 const dProd=(editingVentaOriginal.stockDescontado?deltasDeItems(editingVentaOriginal.items,1):{});
 const dNuevo=deltasDeItems(ventaItems,-1);
 Object.keys(dNuevo).forEach(k=>{dProd[k]=(dProd[k]||0)+dNuevo[k];});
-await aplicarStockProductos(dProd);
-/* 4. Actualizar la venta */const ventaUpdate={fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,items:ventaItems.map(i=>({id:i.id,nombre:i.nombre,precio:i.precio,costo:i.costo,costoConfirmado:!!i.costoConfirmado,cantidad:i.cantidad,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0,subtotal:Math.round(i.precio*(1-(i.descuento||0)/100))*i.cantidad})),insumosUsados:ventaInsumosUsados.map(u=>({id:u.id,nombre:u.nombre,cantidad:u.cantidad,costo:u.costo??null})),subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,medioPagoKey:keyDeMedio(document.getElementById('ventaMedio').value),stockDescontado:!!DESCONTAR_STOCK,editadoEn:new Date(),editadoPor:auth.currentUser?auth.currentUser.email:''};await db.collection('ventas').doc(editingVentaId).update(ventaUpdate);/* Log con detalles */const origTotal=ventaPrevia?(ventaPrevia.total||0):0;const origItems=editingVentaOriginal.items.length;const newItems=ventaItems.length;let detalle='Total: $'+origTotal.toLocaleString('es-AR')+' -> $'+total.toLocaleString('es-AR');if(origItems!==newItems)detalle+=' | items: '+origItems+' -> '+newItems;if((editingVentaOriginal.tipoEntrega||'envio')!==ventaTipoEntrega)detalle+=' | entrega: '+(editingVentaOriginal.tipoEntrega||'envio')+' -> '+ventaTipoEntrega;logAction('editar','Venta #'+numActual+' editada',detalle);showAdminToast('Venta #'+numActual+' actualizada','success');}else{/* === MODO CREAR === *//* En transaccion, como ya lo hacia saveVentaMay. Con get()+set() sueltos, los dos
+/* Verificar la versión de la venta antes de tocar el stock. */
+const ventaUpdate={fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,...lineas,subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,medioPagoKey:keyDeMedio(document.getElementById('ventaMedio').value),stockDescontado:!!DESCONTAR_STOCK,editadoEn:new Date(),editadoPor:auth.currentUser?auth.currentUser.email:''};await Finanzas.actualizarVenta(db.collection('ventas').doc(editingVentaId),editingVentaOriginal,ventaUpdate);
+await aplicarStockInsumos(stockUpdates);await aplicarStockProductos(dProd);/* Log con detalles */const origTotal=ventaPrevia?(ventaPrevia.total||0):0;const origItems=editingVentaOriginal.items.length;const newItems=ventaItems.length;let detalle='Total: $'+origTotal.toLocaleString('es-AR')+' -> $'+total.toLocaleString('es-AR');if(origItems!==newItems)detalle+=' | items: '+origItems+' -> '+newItems;if((editingVentaOriginal.tipoEntrega||'envio')!==ventaTipoEntrega)detalle+=' | entrega: '+(editingVentaOriginal.tipoEntrega||'envio')+' -> '+ventaTipoEntrega;logAction('editar','Venta #'+numActual+' editada',detalle);showAdminToast('Venta #'+numActual+' actualizada','success');}else{/* === MODO CREAR === *//* En transaccion, como ya lo hacia saveVentaMay. Con get()+set() sueltos, los dos
    admins registrando a la vez leian el mismo contador y las dos ventas salian con
    el mismo numero: dos tickets distintos con el mismo #, y una pisando a la otra
    en cualquier listado que busque por numero. */
@@ -2886,7 +2889,7 @@ const _yaDescontado=!!(_pedOrigen&&_pedOrigen.stockDescontado);
 const _ventaPoseeStock=_yaDescontado||!!DESCONTAR_STOCK;
 const _ptV=window._pedidoPuntosVenta;const _totV=calcularTotalesVenta();
 /* pedidoId + puntosUsados: si se borra esta venta, puntosVenta devuelve los puntos del pedido */
-const venta={numero:num,resenaId:resenaOk?resenaId:null,pedidoId:window._pedidoOrigenVentaId||null,puntosUsados:_ptV&&_totV.puntosMonto>0?(Number(_ptV.usar)||0):0,puntosDescuento:_totV.puntosMonto||0,fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,items:ventaItems.map(i=>({id:i.id,nombre:i.nombre,precio:i.precio,costo:i.costo,costoConfirmado:!!i.costoConfirmado,cantidad:i.cantidad,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0,subtotal:Math.round(i.precio*(1-(i.descuento||0)/100))*i.cantidad})),insumosUsados:ventaInsumosUsados.map(u=>({id:u.id,nombre:u.nombre,cantidad:u.cantidad,costo:u.costo??null})),subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,cupon:window._pedidoCuponVenta||null,usuario:auth.currentUser?auth.currentUser.email:'',medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(document.getElementById('ventaMedio').value):null),origen:window._pedidoOrigenVentaId?'web':'mostrador',pedidoId:window._pedidoOrigenVentaId||null,stockDescontado:_ventaPoseeStock,creadoEn:firebase.firestore.FieldValue.serverTimestamp()};const ventaRefNueva=await db.collection('ventas').add(venta);/* el contador ya quedo escrito dentro de la transaccion de arriba *//* Descontar stock de productos (gondola). Si la venta viene de un pedido web el
+const venta={numero:num,resenaId:resenaOk?resenaId:null,pedidoId:window._pedidoOrigenVentaId||null,puntosUsados:_ptV&&_totV.puntosMonto>0?(Number(_ptV.usar)||0):0,puntosDescuento:_totV.puntosMonto||0,fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,...lineas,subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,cupon:window._pedidoCuponVenta||null,usuario:auth.currentUser?auth.currentUser.email:'',medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(document.getElementById('ventaMedio').value):null),origen:window._pedidoOrigenVentaId?'web':'mostrador',pedidoId:window._pedidoOrigenVentaId||null,stockDescontado:_ventaPoseeStock,creadoEn:firebase.firestore.FieldValue.serverTimestamp()};const ventaRefNueva=await db.collection('ventas').add(venta);/* el contador ya quedo escrito dentro de la transaccion de arriba *//* Descontar stock de productos (gondola). Si la venta viene de un pedido web el
    stock YA lo descontó la tienda al confirmar, asi que no se resta dos veces. */
 /* Se mira la bandera del pedido, no de donde viene la venta. Antes alcanzaba con
    que la venta naciera de un pedido web para NO descontar, dando por hecho que la
@@ -2894,7 +2897,7 @@ const venta={numero:num,resenaId:resenaOk?resenaId:null,pedidoId:window._pedidoO
    y nadie se enteraba. Ahora: se descuenta salvo que alguien ya lo haya hecho. */
 if(!_yaDescontado)await aplicarStockProductos(deltasDeItems(ventaItems,-1));/* Descontar insumos */await aplicarStockInsumos(deltasDeInsumos(ventaInsumosUsados,-1));logAction('crear','Venta #'+num+' - $'+total.toLocaleString('es-AR'),venta.cliente+' | '+venta.medioPago+' | '+(ventaTipoEntrega==='envio'?'Envio':'Retiro')+' | '+ventaItems.length+' items'+(ventaInsumosUsados.length?' | insumos: '+ventaInsumosUsados.map(u=>u.nombre+'x'+u.cantidad).join(', '):''));showAdminToast('Venta #'+num+' registrada','success');/* Marcar pedido origen como confirmado */if(window._pedidoOrigenVentaId){try{/* Usamos el id que devolvio add(): buscar "la venta con el numero mas alto" ataba el pedido a la venta equivocada si el otro admin registraba una en el medio */const ventaDocId=ventaRefNueva.id;/* stockDescontado:false traspasa la responsabilidad del stock a la venta:
    sin esto, borrar el pedido Y la venta devolveria la mercaderia dos veces. */
-await db.collection('pedidos').doc(window._pedidoOrigenVentaId).update({estado:'confirmado',ventaId:ventaDocId,stockDescontado:false,confirmedAt:firebase.firestore.FieldValue.serverTimestamp()});const ped=pedidosData.find(x=>x.docId===window._pedidoOrigenVentaId);if(ped){ped.estado='confirmado';ped.stockDescontado=false;if(ventaDocId)ped.ventaId=ventaDocId;}}catch(e){console.warn('No se pudo marcar pedido como confirmado:',e);}window._pedidoOrigenVentaId=null;}}sessionStorage.removeItem(STOCK_BAJO_VISTOS_KEY);closeVentaModal();editingVentaId=null;editingVentaOriginal=null;loadVentas();if(ventaInsumosUsados.length)checkStockBajoInsumos();}catch(e){showAdminToast('Error: '+e.message,'error');}finally{btn.disabled=false;btn.innerHTML=editingVentaId?'<i class="bi bi-check-lg"></i> Guardar cambios':'<i class="bi bi-check-lg"></i> Registrar Venta';}}
+await db.collection('pedidos').doc(window._pedidoOrigenVentaId).update({estado:'confirmado',ventaId:ventaDocId,stockDescontado:false,confirmedAt:firebase.firestore.FieldValue.serverTimestamp()});const ped=pedidosData.find(x=>x.docId===window._pedidoOrigenVentaId);if(ped){ped.estado='confirmado';ped.stockDescontado=false;if(ventaDocId)ped.ventaId=ventaDocId;}}catch(e){console.warn('No se pudo marcar pedido como confirmado:',e);}window._pedidoOrigenVentaId=null;}}sessionStorage.removeItem(STOCK_BAJO_VISTOS_KEY);statsLimpiar();closeVentaModal();editingVentaId=null;editingVentaOriginal=null;loadVentas();if(ventaInsumosUsados.length)checkStockBajoInsumos();}catch(e){showAdminToast('Error: '+e.message,'error');}finally{modal.inert=false;btn.disabled=false;btn.innerHTML=editingVentaId?'<i class="bi bi-check-lg"></i> Guardar cambios':'<i class="bi bi-check-lg"></i> Registrar Venta';}}
 
         /* Genera un link de resena anonimo (sin venta asociada) y lo muestra en un modal para copiar */
         async function generarLinkResena(){
@@ -3691,13 +3694,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             if(!allProducts.length)await loadProducts();
             if(!insumosData.length){try{const s=await db.collection('insumos').orderBy('nombre').get();insumosData=s.docs.map(d=>({id:d.id,...d.data()}));}catch(e){}}
             openVentaModal();
-            /* El costo se completa desde el catalogo: un pedido nacido en la web NUNCA
-               trae costo (app.js arma los items solo con precio), asi que esto grababa la
-               venta con costo 0 en todos los items. Consecuencia: el renglon "Costo total"
-               del modal mostraba $0, y la ganancia de la ficha del cliente -que se calcula
-               precio - costo- daba el precio entero, o sea que todo el que compra por la
-               web figuraba con 100% de margen. allProducts ya quedo cargado dos lineas
-               arriba, no hace falta leer nada mas. */
+            /* Vista previa local. Al guardar se consultan los costos en el servidor. */
             /* Puntos: si la funcion los aplico (o todavia los esta procesando) el descuento viaja a
                la venta. Si los RECHAZO, el producto canjeado se cobra a precio de catalogo: el
                cliente no tenia los puntos para llevarselo gratis. */
@@ -3706,9 +3703,9 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             ventaItems=(p.items||[]).map(function(i){const _prod=allProducts.find(x=>x.id===i.id);
                 if(i.canje===true){
                     const _cobrar=_ptRechazado&&_prod;
-                    return{id:i.id,nombre:i.nombre+(_cobrar?'':' (canje con puntos)'),precio:_cobrar?(_prod.precio||0):0,costo:(_prod?.costo??0),cantidad:i.cantidad||1,descuento:_cobrar?(_prod.descuento||0):0,descuentoMonto:0,canje:!_cobrar};
+                    return{id:i.id,nombre:i.nombre+(_cobrar?'':' (canje con puntos)'),precio:_cobrar?(_prod.precio||0):0,costo:(_prod?.costo??null),cantidad:i.cantidad||1,descuento:_cobrar?(_prod.descuento||0):0,descuentoMonto:0,canje:!_cobrar};
                 }
-                return{id:i.id,nombre:i.nombre,precio:(i.precioOriginal||i.precio)||0,costo:(_prod?.costo??0),cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0};});
+                return{id:i.id,nombre:i.nombre,precio:(i.precioOriginal||i.precio)||0,costo:(_prod?.costo??null),cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0};});
             window._pedidoPuntosVenta=_ptOk;
             if(_ptRechazado)showAdminToast('Los puntos de este pedido NO se aplicaron ('+(p.puntosMotivo||'sin detalle')+'). La venta va sin ese descuento'+((p.items||[]).some(function(i){return i&&i.canje===true;})?' y con el canje a precio de lista':'')+'.','error');
             /* Aviso, NO correccion: los precios de estos items son los que mando el
@@ -3861,7 +3858,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     pedClienteSelected=true;
                     /* Los canjes con puntos conservan la marca: van a $0 y no se mezclan con una linea
                        cobrada del mismo producto */
-                    pedItems=(p.items||[]).map(i=>Object.assign({id:i.id,nombre:i.nombre,precio:i.canje===true?0:((i.precioOriginal||i.precio)||0),costo:i.costo||0,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0},i.canje===true?{canje:true,premioId:i.premioId||null}:{}));
+                    pedItems=(p.items||[]).map(i=>Object.assign({id:i.id,nombre:i.nombre,precio:i.canje===true?0:((i.precioOriginal||i.precio)||0),costo:allProducts.find(p=>p.id===i.id)?.costo??null,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0},i.canje===true?{canje:true,premioId:i.premioId||null}:{}));
                     /* Mostrar cupón si el pedido lo tiene */
                     _pedidoCupon=p.cupon||null;
                     _pedidoPuntos=ptDescuentoDePedido(p);
@@ -3929,7 +3926,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             if(!f.length){c.innerHTML='<div style="padding:10px;color:var(--text-dim);font-size:0.82rem">Sin resultados</div>';return;}
             c.innerHTML=f.slice(0,20).map(p=>'<div class="venta-prod-item" onclick="addPedItem(\''+p.id+'\')"><span>'+p.nombre+'</span><span style="color:var(--accent-light);font-family:var(--mono)">$'+(p.precio||0).toLocaleString('es-AR')+'</span></div>').join('');
         }
-        function addPedItem(id){markPedidoDirty();const ex=pedItems.find(i=>i.id===id&&!i.canje);if(ex){ex.cantidad++;renderPedItems();return;}const p=allProducts.find(x=>x.id===id);if(!p)return;pedItems.push({id:p.id,nombre:p.nombre,precio:p.precio,costo:p.costo||0,cantidad:1,descuento:0});renderPedItems();}
+        function addPedItem(id){markPedidoDirty();const ex=pedItems.find(i=>i.id===id&&!i.canje);if(ex){ex.cantidad++;renderPedItems();return;}const p=allProducts.find(x=>x.id===id);if(!p)return;pedItems.push({id:p.id,nombre:p.nombre,precio:p.precio,costo:p.costo??null,cantidad:1,descuento:0});renderPedItems();}
         function removePedItem(id){markPedidoDirty();pedItems=pedItems.filter(i=>i.id!==id);renderPedItems();}
         function updatePedQty(id,val){markPedidoDirty();const it=pedItems.find(i=>i.id===id);if(it){it.cantidad=Math.max(1,parseInt(val)||1);}renderPedItems();}
         function togglePedDsc(id){var w=document.getElementById('dscwrap-ped-'+id);if(!w)return;if(w.style.display==='none'){w.style.display='flex';w.querySelector('input').focus();}else{w.style.display='none';setPedItemDsc(id,0);w.querySelector('input').value=0;}}
@@ -3969,7 +3966,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                 if(t.puntos>0){
                     bdHtml+='<div style="display:flex;justify-content:space-between;font-size:0.88rem;color:#a78bfa;padding:3px 0;font-weight:600"><span><i class="bi bi-stars"></i> Puntos ('+Number(_pedidoPuntos.usar||0).toLocaleString('es-AR')+')</span><span>-$'+t.puntos.toLocaleString('es-AR')+'</span></div>';
                 }
-                if(costoTotalPed>0){
+                if(costoTotalPed>0&&!pedItems.some(i=>Finanzas.sinCosto(i))){
                     bdHtml+='<div style="display:flex;justify-content:space-between;font-size:0.85rem;color:var(--text-dim);padding:3px 0;border-top:1px dashed var(--border);margin-top:4px"><span><i class="bi bi-box-seam"></i> Costo total</span><span>$'+costoTotalPed.toLocaleString('es-AR')+'</span></div>';
                 }
                 bdHtml+='</div>';
@@ -4019,7 +4016,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                        coincide con el total. */
                     items:pedItems.map(i=>Object.assign({id:i.id,nombre:i.nombre,precio:i.precio,
                         precioOriginal:i.precioOriginal||i.precio,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0,
-                        costo:i.costo,cantidad:i.cantidad,
+                        cantidad:i.cantidad,
                         subtotal:Math.round(i.precio*(1-(i.descuento||0)/100))*i.cantidad},
                         i.canje?{canje:true,premioId:i.premioId||null,precioOriginal:0}:{})),
                     insumosUsados:pedInsumosUsados.map(u=>({id:u.id,nombre:u.nombre,cantidad:u.cantidad})),
@@ -5670,7 +5667,7 @@ async function previewEditorImg(input,field){
         }
 
         /* ===== VENTAS MAYORISTAS ===== */
-        let ventasMayData=[],ventasMayFiltered=[],ventasMayPage=0,editingVentaMayId=null;
+        let ventasMayData=[],ventasMayFiltered=[],ventasMayPage=0,editingVentaMayId=null,originalMay=null;
         let ventaMayItems=[],ventaMayTipoEntrega='envio',ventaMayClienteSelected=false;
         const VENTAS_MAY_PAGE_SIZE=20;
 
@@ -5746,7 +5743,8 @@ async function previewEditorImg(input,field){
         async function openVentaMayModal(id){
             if(!allProducts.length)await loadProducts();
             editingVentaMayId=id||null;
-            Finanzas.iniciarReparto('mReparto',id&&ventasMayData.find(x=>x.id===id));
+            originalMay=id?structuredClone(ventasMayData.find(x=>x.id===id)):null;
+            Finanzas.iniciarReparto('mReparto',originalMay);
             ventaMayItems=[];ventaMayInsumosUsados=[];ventaMayTipoEntrega='envio';ventaMayClienteSelected=false;
             document.getElementById('ventaMayCliente').value='';
             document.getElementById('ventaMayClienteId').value='';
@@ -5778,7 +5776,7 @@ async function previewEditorImg(input,field){
                     ventaMayTipoEntrega=v.tipoEntrega||'envio';
                     document.querySelectorAll('#ventaMayModal .entrega-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-entrega')===ventaMayTipoEntrega));
                     document.getElementById('ventaMayDescuentoPct').value=v.descuentoPct||0;
-                    ventaMayItems=(v.items||[]).map(i=>({id:i.id,nombre:i.nombre,precio:i.precio||0,costo:i.costo||0,costoConfirmado:!!i.costoConfirmado,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0}));
+                    ventaMayItems=(v.items||[]).map(i=>({id:i.id,nombre:i.nombre,precio:i.precio||0,costo:i.costo??null,costoConfirmado:i.costoConfirmado===true,cantidad:i.cantidad||1,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0}));
                     ventaMayInsumosUsados=(v.insumosUsados||[]).map(u=>{const ins=insumosData.find(x=>x.id===u.id);return{id:u.id,nombre:u.nombre,costo:u.costo??null,cantidad:u.cantidad||1,stockActual:ins?Number(ins.stockActual||0)+Number(u.cantidad||0):Number(u.cantidad||0)};});
                     /* Card de cliente readonly */
                     const mayWrap=document.getElementById('ventaMayCliente')?.closest('.cliente-select-wrap');
@@ -5840,7 +5838,7 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
             const p=allProducts.find(x=>x.id===id);if(!p)return;
             const ex=ventaMayItems.find(x=>x.id===id);
             if(ex){ex.cantidad++;renderVentaMayItems();return;}
-            ventaMayItems.push({id:p.id,nombre:p.nombre,precio:p.precioMayorista||p.precio||0,costo:p.costo||0,cantidad:1,descuento:0});
+            ventaMayItems.push({id:p.id,nombre:p.nombre,precio:p.precioMayorista||p.precio||0,costo:p.costo??null,cantidad:1,descuento:0});
             renderVentaMayItems();
         }
 
@@ -5874,7 +5872,7 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
                 }else{
                     bh+='<div class="venta-subtotal-row" style="font-style:italic"><span><i class="bi bi-shop"></i> Retiro en local</span><span>sin cargo</span></div>';
                 }
-                bh+=Finanzas.anticipo(ventaMayItems,ventaMayInsumosUsados,ventaMayTipoEntrega,t,'mReparto');
+                bh+=Finanzas.anticipo(ventaMayItems,ventaMayInsumosUsados,ventaMayTipoEntrega,t,'mReparto',document.getElementById('ventaMayFecha').value,editingVentaMayId?originalMay:null);
                 bh+='</div>';
                 bd.innerHTML=bh;
             }
@@ -5932,7 +5930,8 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
             const originalInsumosMay={};
             let _mayItemsPrevios=null,_mayPoseiaStock=false;
             if(editingVentaMayId){
-                const vPrev=ventasMayData.find(x=>x.id===editingVentaMayId);
+                const vPrev=originalMay;
+                if(!vPrev){showAdminToast("Volvé a abrir la venta.","error");return;}
                 if(vPrev&&vPrev.insumosUsados)(vPrev.insumosUsados||[]).forEach(u=>{originalInsumosMay[u.id]=Number(u.cantidad||0);});
                 /* Copia de los items ANTES de editar, para poder devolver el stock viejo */
                 _mayItemsPrevios=vPrev?JSON.parse(JSON.stringify(vPrev.items||[])):[];
@@ -5945,12 +5944,14 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
                 if(u.cantidad>stockEfectivo){showAdminToast('Stock insuficiente de "'+u.nombre+'" (hay '+stockEfectivo+', usas '+u.cantidad+')','error');return;}
             }
             const btn=document.getElementById('saveVentaMayBtn');
-            btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Guardando...';
+            const modal=document.getElementById('ventaMayModal');modal.inert=true;btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Guardando...';
             try{
                 const t=calcVentaMayTotales();
                 const cliente=document.getElementById('ventaMayCliente').value.trim();
                 const clienteId=document.getElementById('ventaMayClienteId').value||null;
-                const fecha=new Date(document.getElementById('ventaMayFecha').value+'T12:00:00');
+                const fechaStr=document.getElementById('ventaMayFecha').value;
+                const fecha=new Date(fechaStr+'T12:00:00');
+                const lineas=await Finanzas.prepararLineas(ventaMayItems,ventaMayInsumosUsados,fechaStr,editingVentaMayId?originalMay:null);
                 const medioPago=document.getElementById('ventaMayMedioPago').value;
                 /* El desplegable de clientes mayoristas devuelve 'auth:<uid>' y eso se guardaba crudo en
                    clienteId: la ficha del cliente mostraba "#auth:kJ2h..." como si fuera el numero de
@@ -5962,21 +5963,21 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
                 const _cliRaw=String(clienteId||'');
                 const _cliEsAuth=_cliRaw.indexOf('auth:')===0;
                 const _cliPrev=(editingVentaMayId&&(ventasMayData.find(x=>x.id===editingVentaMayId)||{}).clienteAuthUid)||null;
-                const ventaData={cliente:cliente,clienteId:_cliEsAuth?null:(_cliRaw||null),clienteAuthUid:_cliEsAuth?_cliRaw.slice(5):_cliPrev,fecha:fecha,medioPago:medioPago,pagado:document.getElementById('ventaMayPagado').checked,ccPagado:document.getElementById('ventaMayPagado').checked,medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(medioPago):null),tipoEntrega:ventaMayTipoEntrega,costoReparto:ventaMayTipoEntrega==='envio'?Finanzas.leerPesos('mReparto'):0,items:ventaMayItems.map(i=>({id:i.id,nombre:i.nombre,precio:i.precio,costo:i.costo,costoConfirmado:!!i.costoConfirmado,cantidad:i.cantidad,descuento:i.descuento||0,descuentoMonto:i.descuentoMonto||0,subtotal:Math.round(i.precio*(1-(i.descuento||0)/100))*i.cantidad})),insumosUsados:ventaMayInsumosUsados.map(u=>({id:u.id,nombre:u.nombre,cantidad:u.cantidad,costo:u.costo??null})),subtotal:t.subtotal,descuentoPct:t.descuentoPct||0,descuentoMonto:t.descuentoMonto||0,envio:t.envio,envioGratis:ventaMayTipoEntrega==='envio'&&t.envio===0,total:t.total,tipo:'mayorista'};
+                const ventaData={cliente:cliente,clienteId:_cliEsAuth?null:(_cliRaw||null),clienteAuthUid:_cliEsAuth?_cliRaw.slice(5):_cliPrev,fecha:fecha,medioPago:medioPago,pagado:document.getElementById('ventaMayPagado').checked,ccPagado:document.getElementById('ventaMayPagado').checked,medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(medioPago):null),tipoEntrega:ventaMayTipoEntrega,costoReparto:ventaMayTipoEntrega==='envio'?Finanzas.leerPesos('mReparto'):0,...lineas,subtotal:t.subtotal,descuentoPct:t.descuentoPct||0,descuentoMonto:t.descuentoMonto||0,envio:t.envio,envioGratis:ventaMayTipoEntrega==='envio'&&t.envio===0,total:t.total,tipo:'mayorista'};
                 if(editingVentaMayId){
                     /* Restaurar stock insumos originales y descontar nuevos */
                     const stockUpdates={};
                     (originalInsumosMay&&Object.keys(originalInsumosMay).length?Object.entries(originalInsumosMay):[]).forEach(([id,qty])=>{stockUpdates[id]=(stockUpdates[id]||0)+qty;});
                     ventaMayInsumosUsados.forEach(u=>{stockUpdates[u.id]=(stockUpdates[u.id]||0)-Number(u.cantidad||0);});
-                    await aplicarStockInsumos(stockUpdates);
                     /* Stock de productos: devolver lo viejo (solo si esta venta lo habia
                        descontado) y descontar lo nuevo */
                     const dProdMay=(_mayPoseiaStock?deltasDeItems(_mayItemsPrevios,1):{});
                     const dNuevoMay=deltasDeItems(ventaMayItems,-1);
                     Object.keys(dNuevoMay).forEach(k=>{dProdMay[k]=(dProdMay[k]||0)+dNuevoMay[k];});
+                    const vPrev=originalMay;
+                    await Finanzas.actualizarVenta(db.collection('ventasMayoristas').doc(editingVentaMayId),originalMay,{...ventaData,numero:vPrev?vPrev.numero:0,stockDescontado:!!DESCONTAR_STOCK,editadoEn:new Date(),editadoPor:auth.currentUser?auth.currentUser.email:''});
+                    await aplicarStockInsumos(stockUpdates);
                     await aplicarStockProductos(dProdMay);
-                    const vPrev=ventasMayData.find(x=>x.id===editingVentaMayId);
-                    await db.collection('ventasMayoristas').doc(editingVentaMayId).update({...ventaData,numero:vPrev?vPrev.numero:0,stockDescontado:!!DESCONTAR_STOCK,editadoEn:new Date(),editadoPor:auth.currentUser?auth.currentUser.email:''});
                     showAdminToast('Venta mayorista actualizada','success');
                 }else{
                     /* Numero nuevo solo al crear */
@@ -5990,11 +5991,11 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
                     logAction('crear','Venta Mayorista #'+num+' - $'+t.total.toLocaleString('es-AR'),cliente+' | '+medioPago+' | '+ventaMayItems.length+' items'+(ventaMayInsumosUsados.length?' | insumos: '+ventaMayInsumosUsados.map(u=>u.nombre+'x'+u.cantidad).join(', '):''));
                     showAdminToast('Venta mayorista #'+num+' registrada','success');
                 }
-                closeVentaMayModal();
+                statsLimpiar();closeVentaMayModal();
                 await loadVentasMay();
                 if(ventaMayInsumosUsados.length)checkStockBajoInsumos();
             }catch(e){showAdminToast('Error: '+e.message,'error');}
-            finally{btn.disabled=false;btn.innerHTML='<i class="bi bi-check-lg"></i> Guardar venta';}
+            finally{modal.inert=false;btn.disabled=false;btn.innerHTML='<i class="bi bi-check-lg"></i> Guardar venta';}
         }
 
         /* Cliente search para ventasMay */
@@ -6845,7 +6846,7 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
             </select>
             <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:0.82rem;cursor:pointer;color:var(--text-dim)"><input type="checkbox" id="ventaMayPagado" checked> Ya pag&oacute;</label>
           </div>
-          <div class="form-group"><label>Fecha</label><input type="date" class="form-input" id="ventaMayFecha"></div>
+          <div class="form-group"><label>Fecha</label><input type="date" class="form-input" id="ventaMayFecha" onchange="renderVentaMayItems()"></div>
           <div class="form-group"><label>Tipo de entrega</label>
             <div class="entrega-toggle">
               <button type="button" class="entrega-btn active" data-entrega="envio" onclick="setVentaMayEntrega('envio')"><i class="bi bi-truck"></i> Con env&iacute;o</button>

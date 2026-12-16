@@ -15,6 +15,7 @@ const Movimientos=(()=>{
   }
   function balance(){
     const n=t.ventas.length, faltan=t.incompletas;
+    const conFaltantes=t.ventas.filter(x=>x.falta.length).length;
     const pendientes=t.ventas.filter(x=>x.v.pagado===false).length;
     const cobrado=t.total?Math.round(t.cobrado/t.total*100):0;
     const gastos=t.unicos+t.fijos;
@@ -23,8 +24,8 @@ const Movimientos=(()=>{
     return `<div class="fin-main">
       <section class="fin-card fin-balance">
         <header><div><h4>${titulo}</h4>
-          ${faltan?`<div class="fin-warning">Faltan costos en ${faltan} de ${n} ventas</div>`:`<strong class="${tono(t.resultado)}">${pesos(t.resultado)}</strong>`}</div>
-          ${faltan?'<button id="finFalta" type="button">Completar costos →</button>':''}
+          ${faltan?`<div class="fin-warning">${conFaltantes===faltan?'Faltan costos en':'Revisá'} ${faltan} de ${n} ventas</div>`:`<strong class="${tono(t.resultado)}">${pesos(t.resultado)}</strong>`}</div>
+          ${conFaltantes?'<button id="finFalta" type="button">Completar costos →</button>':''}
         </header>
         <div class="fin-equation">
           ${fila('Ventas con envío incluido',pesos(t.total))}
@@ -95,9 +96,9 @@ const Movimientos=(()=>{
   function listar(){
     const q=consulta.trim().toLowerCase().replace(/^#/,'');
     const filas=tab===2?datos.gastos.filter(g=>g.fijo).sort((a,b)=>b.fecha.localeCompare(a.fecha)):
-      tab===1?t.gastos:t.ventas.filter(({v,incompleta})=>{
+      tab===1?t.gastos:t.ventas.filter(({v,falta})=>{
         if(!String([v.numero,v.cliente].join(' ')).toLowerCase().includes(q))return false;
-        return !tipo||({web:v._online,local:!v._online,may:v._tipo==='mayorista',deuda:v.pagado===false,falta:incompleta})[tipo];
+        return !tipo||({web:v._online,local:!v._online,may:v._tipo==='mayorista',deuda:v.pagado===false,falta:!!falta.length})[tipo];
       });
     const n=15;
     pagina=Math.min(pagina,Math.max(0,Math.ceil(filas.length/n)-1));
@@ -117,7 +118,11 @@ const Movimientos=(()=>{
   }
   function detalle(x,i){
     const {v}=x;
-    const producto=p=>fila(texto(p.nombre)+' × '+texto(p.cantidad),p.costo==null||(!p.costo&&!p.costoConfirmado)?'Sin costo':pesos(cent(p.costo*p.cantidad)));
+    const producto=(p,insumo)=>{
+      const falta=Finanzas.sinCosto(p,insumo);
+      const valor=!(+p.cantidad>0)?'Revisar cantidad':falta?'Falta registrar':pesos(cent(p.costo*p.cantidad));
+      return fila(texto(p.nombre)+' × '+texto(p.cantidad),valor,falta?'pend':'');
+    };
     const entrega=Finanzas.envio(v)?(x.flete?'Envío facturado':'Envío gratis'):'Retiro';
     const unico=x.falta.length===1?x.falta[0].campo:null;
     const motivo=unico==='costoReparto'?'Falta costo de envío':unico==='insumosUsados'?'Falta costo de insumo':x.falta.length?'Falta costo':'Revisar venta';
@@ -128,18 +133,18 @@ const Movimientos=(()=>{
       <span class="fin-amount"><small>Total</small>${pesos(x.total)}</span>
       <span class="fin-profit ${tono(x.ganancia)}"><small>Ganancia</small>${x.incompleta?motivo:pesos(x.ganancia)}</span></summary>
       <div class="fin-grid fin-split">
-        <div><h4>Costos unitarios × cantidad</h4>${(v.items||[]).map(producto).join('')}
-          ${(v.insumosUsados||[]).map(p=>producto({...p,costoConfirmado:true})).join('')}
-          ${fila('Costo de reparto',Finanzas.envio(v)&&v.costoReparto==null?'Pendiente':pesos(x.reparto))}
-          ${fila('Costo total',pesos(x.incompleta?null:x.costo))}</div>
+        <div><h4>Costos unitarios × cantidad</h4>${(v.items||[]).map(p=>producto(p,false)).join('')}
+          ${(v.insumosUsados||[]).map(p=>producto(p,true)).join('')}
+          ${fila('Costo de reparto',x.falta.some(p=>p.campo==='costoReparto')?'Falta registrar':pesos(x.reparto))}
+          ${fila(x.incompleta?'Costo parcial registrado':'Costo total',pesos(x.costo))}</div>
         <div><h4>Resultado de la venta</h4>
           ${fila('Productos con descuentos',pesos(x.total-x.flete))}
           ${fila(entrega,pesos(x.flete))}
           ${fila('Total de venta',pesos(x.total))}
           ${fila('Ganancia antes de gastos',pesos(x.ganancia),tono(x.ganancia))}</div>
       </div>
-      ${x.falta.length?`<form data-costos="${i}"><p>Completá los costos originales por unidad en pesos. Usá 0 solo si no tuvo costo.</p>
-        ${x.falta.map((p,j)=>`<label>${texto(p.nombre)}<input required class="form-input" name="c${j}" inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>`).join('')}
+      ${x.falta.length?`<form data-costos="${i}"><p>Ingresá el costo por unidad al momento de la venta. Dejá en blanco lo que no sepas. Usá 0 solo si fue gratis.</p>
+        ${x.falta.map((p,j)=>`<label>${texto(p.nombre)}<input class="form-input" name="c${j}" inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>`).join('')}
         <button class="btn btn-primary">Guardar costos</button></form>`:x.incompleta?'<p>Revisá los productos y cantidades en Ventas.</p>':''}
       </details>`;
   }
@@ -221,15 +226,22 @@ const Movimientos=(()=>{
   async function completar(form,x){
     const v=x.v, may=v._tipo==='mayorista';
     const ref=db.collection(may?'ventasMayoristas':'ventas').doc(v.docId);
-    const importes=x.falta.map((_,j)=>+form.elements['c'+j].value);
+    const importes=x.falta.map((_,j)=>{
+      const valor=form.elements['c'+j].value.trim();
+      return valor===''?null:Number(valor);
+    });
+    if(!importes.some(n=>n!==null)||importes.some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))){
+      showAdminToast('Ingresá al menos un costo válido.','error');
+      return;
+    }
     if(!await pedirConfirmacion('Se guardarán los costos en esta venta. El total cobrado no cambia.',{titulo:'Confirmar costos históricos'}))return;
     guardar(form.querySelector('button'),async()=>{
       const cambios=await db.runTransaction(async tx=>{
         const actual=(await tx.get(ref)).data();
-        const firma=o=>JSON.stringify([o.tipoEntrega,o.costoReparto,...[...(o.items||[]),...(o.insumosUsados||[])].map(i=>[i.id,i.nombre,i.costo,i.costoConfirmado,i.cantidad])]);
-        if(!actual||firma(actual)!==firma(v))throw Error('Venta modificada');
+        if(!actual||Finanzas.firmaCostos(actual)!==Finanzas.firmaCostos(v))throw Error('Venta modificada');
         const patch={costosActualizadosEn:ahora(),costosActualizadosPor:auth.currentUser.uid};
         x.falta.forEach(({campo,index},j)=>{
+          if(importes[j]===null)return;
           if(campo==='costoReparto')patch.costoReparto=importes[j];
           else{
             patch[campo]=actual[campo];
