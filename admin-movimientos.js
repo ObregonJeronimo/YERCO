@@ -7,58 +7,90 @@ const Movimientos=(()=>{
   const canal=v=>(v._online?'Web':'Mostrador')+(v._tipo==='mayorista'?' · Mayorista':'');
   const tono=n=>n==null?'pend':n<0?'neg':'pos';
   const fila=(titulo,valor,clase='')=>`<div class="fin-row"><span>${titulo}</span><b class="${clase}">${valor}</b></div>`;
-  const kpi=(titulo,valor,sub,clase='')=>`<div class="fin-card"><small>${titulo}</small><strong class="${clase}">${valor}</strong><small>${sub}</small></div>`;
-  const tabs=['Ventas','Gastos','Gastos fijos'];
+  const tabs=['Ventas','Gastos','Gastos fijos','Análisis'];
   let datos,mes,t,tab,pagina,consulta,tipo;
   function abrir(d,m){
     datos=d;mes=m;tab=pagina=0;consulta=tipo='';
     pintar();
   }
-  function pintar(){
-    t=Finanzas.resumen(datos,mes);
-    const faltan=t.incompletas;
-    el('finPanel').innerHTML=`
-      <div class="fin-grid">
-        ${kpi('Resultado del mes',pesos(t.resultado),faltan?faltan+' ventas con datos incompletos':'Ventas menos costos y gastos',tono(t.resultado))}
-        ${kpi('Ventas · envío incluido',pesos(t.total),t.ventas.length+' ventas · '+pesos(t.cobrado)+' cobrados')}
-        ${kpi('Costo de ventas',pesos(t.costo),faltan?'Parcial · faltan costos':'Productos, insumos y reparto')}
-        ${kpi('Gastos del mes',pesos(t.unicos+t.fijos),pesos(t.fijos)+' de gastos fijos')}
-      </div>
-      <div class="fin-grid fin-split">
-        <div class="fin-card">
-          ${fila('Productos vendidos, con descuentos',pesos(t.total-t.flete))}
-          ${fila('Envíos facturados',pesos(t.flete))}
-          ${fila('Por cobrar de estas ventas',pesos(t.total-t.cobrado),t.total!==t.cobrado?'pend':'')}
-          ${fila('Ganancia antes de gastos',pesos(faltan?null:t.total-t.costo))}
+  function balance(){
+    const n=t.ventas.length, faltan=t.incompletas;
+    const pendientes=t.ventas.filter(x=>x.v.pagado===false).length;
+    const cobrado=t.total?Math.round(t.cobrado/t.total*100):0;
+    const gastos=t.unicos+t.fijos;
+    const resta=v=>v?'− '+pesos(v):pesos(0);
+    const titulo=faltan?'Ganancia por calcular':t.resultado<0?'Pérdida del mes':'Ganancia del mes';
+    return `<div class="fin-main">
+      <section class="fin-card fin-balance">
+        <header><div><h4>${titulo}</h4>
+          ${faltan?`<div class="fin-warning">Faltan costos en ${faltan} de ${n} ventas</div>`:`<strong class="${tono(t.resultado)}">${pesos(t.resultado)}</strong>`}</div>
+          ${faltan?'<button id="finFalta" type="button">Completar costos →</button>':''}
+        </header>
+        <div class="fin-equation">
+          ${fila('Ventas con envío incluido',pesos(t.total))}
+          ${fila(faltan?'Costos registrados hasta ahora':'Costo de ventas',resta(t.costo))}
+          ${fila('Gastos del mes',resta(gastos))}
         </div>
-        <div class="fin-card">
+        <details class="fin-breakdown"><summary>Ver desglose de importes</summary>
+          ${fila('Productos con descuentos',pesos(t.total-t.flete))}
+          ${fila('Envíos facturados',pesos(t.flete))}
+          <hr>
           ${fila('Mercadería',pesos(t.mercaderia))}
           ${fila('Insumos',pesos(t.insumos))}
           ${fila('Reparto a cargo de YERCO',pesos(t.reparto))}
+          ${fila('Ganancia antes de gastos',faltan?'Faltan costos':pesos(t.total-t.costo))}
+          <hr>
           ${fila('Gastos únicos',pesos(t.unicos))}
-        </div>
-      </div>
-      <small>Resultado por fecha de venta, incluso si falta cobrar. Usá Actualizar para ver cambios. Los gastos se descuentan al llegar su fecha. Próximos este mes · ${pesos(t.previstos)}.</small>
-      ${faltan?'<p class="pend">Hay costos parciales. Abrí las ventas pendientes y completá los importes históricos para calcular la ganancia.</p>':''}
-      <div class="fin-head"><div class="fin-actions">${tabs.map((s,i)=>`<button type="button" aria-pressed="${tab===i}" data-tab="${i}">${s}</button>`).join('')}</div>
+          ${fila('Gastos fijos',pesos(t.fijos))}
+          ${fila('Programados para este mes',pesos(t.previstos))}
+          <small>Se incluyen las ventas por cobrar. Los gastos se descuentan al llegar su fecha.</small>
+        </details>
+      </section>
+      <section class="fin-card fin-cobros">
+        <h4>Cobros de las ventas del mes</h4>
+        <strong>${pesos(t.cobrado)} <small>de ${pesos(t.total)}</small></strong>
+        <div class="fin-bar" aria-hidden="true"><div style="width:${cobrado}%"></div></div>
+        ${fila('Cobrado',cobrado+' %','pos')}
+        ${fila('Por cobrar',pesos(t.total-t.cobrado),pendientes?'pend':'')}
+        ${pendientes?`<button id="finDeuda">Ver ${pendientes} venta${pendientes===1?'':'s'} por cobrar →</button>`:`<small>${n?'Todas las ventas están cobradas.':'Todavía no hay ventas.'}</small>`}
+      </section>
+    </div>`;
+  }
+  function pintar(){
+    t=Finanzas.resumen(datos,mes);
+    el('finPanel').innerHTML=balance()+`
+      <div class="fin-head fin-nav"><div class="fin-actions">${tabs.map((s,i)=>`<button type="button" aria-pressed="${tab===i}" data-tab="${i}">${s}${i===0?' ('+t.ventas.length+')':''}</button>`).join('')}</div>
         <button type="button" class="btn btn-primary" id="finNuevo">+ Registrar gasto</button></div>
       <div id="finForm"></div>
       <div id="finFiltros" class="fin-actions">
-        <input class="form-input" type="search" placeholder="Buscar cliente o número" aria-label="Buscar venta" id="finBuscar">
+        <input class="form-input" type="search" placeholder="Buscar por cliente o número" aria-label="Buscar venta" id="finBuscar">
         <select class="form-input" aria-label="Filtrar ventas" id="finTipo">
           <option value="">Todas las ventas</option><option value="web">Web</option><option value="local">Mostrador</option>
-          <option value="may">Mayoristas</option><option value="deuda">Por cobrar</option><option value="falta">Sin costo completo</option>
+          <option value="may">Mayoristas</option><option value="deuda">Por cobrar</option><option value="falta">Faltan costos</option>
         </select>
+        <button id="finLimpiar" hidden>Limpiar filtros</button>
       </div>
       <div id="finLista"></div>`;
-    el('finPanel').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;pagina=0;consulta=tipo='';pintar();});
-    el('finNuevo').onclick=formulario;
+    el('finPanel').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>seleccionar(+b.dataset.tab));
+    el('finNuevo').onclick=()=>{if(!tab||tab===3)seleccionar(1);formulario();el('finAlta').elements.concepto.focus();};
     el('finFiltros').hidden=tab!==0;
+    el('statsBody').hidden=el('statsComparativa').hidden=tab!==3;
     el('finBuscar').value=consulta;
     el('finTipo').value=tipo;
     el('finBuscar').oninput=e=>{consulta=e.target.value;pagina=0;listar();};
     el('finTipo').onchange=e=>{tipo=e.target.value;pagina=0;listar();};
-    listar();
+    el('finLimpiar').onclick=()=>seleccionar(0);
+    if(el('finFalta'))el('finFalta').onclick=()=>seleccionar(0,'falta');
+    if(el('finDeuda'))el('finDeuda').onclick=()=>seleccionar(0,'deuda');
+    if(tab!==3)listar();
+  }
+  function seleccionar(indice,filtro=''){
+    tab=indice;pagina=0;consulta='';tipo=filtro;pintar();
+    if(!filtro)return;
+    const fila=el('finLista').querySelector('details');
+    if(fila&&filtro==='falta')fila.open=true;
+    el('finFiltros').scrollIntoView({block:'nearest'});
+    if(fila)fila.scrollIntoView({block:'nearest'});
   }
   function listar(){
     const q=consulta.trim().toLowerCase().replace(/^#/,'');
@@ -70,8 +102,10 @@ const Movimientos=(()=>{
     const n=15;
     pagina=Math.min(pagina,Math.max(0,Math.ceil(filas.length/n)-1));
     const visibles=filas.slice(pagina*n,(pagina+1)*n);
-    el('finLista').innerHTML=`<div class="fin-meta"><small>${filas.length} ${['ventas','gastos del mes','series de todos los meses'][tab]}</small>
+    el('finLimpiar').hidden=!tipo&&!consulta;
+    el('finLista').innerHTML=`<div class="fin-meta" ${tab===0&&filas.length<=n&&!tipo&&!consulta?'hidden':''}><small>${filas.length} ${['ventas','gastos del mes','series de todos los meses'][tab]}</small>
       ${filas.length>n?`<div class="fin-actions"><button id="finAnt" ${pagina?'':'disabled'}>Anterior</button> ${pagina+1} / ${Math.ceil(filas.length/n)} <button id="finSig" ${(pagina+1)*n>=filas.length?'disabled':''}>Siguiente</button></div>`:''}</div>
+      ${!tab&&visibles.length?'<div class="fin-columns"><span>Venta</span><span>Cliente y canal</span><span>Cobro</span><span>Total</span><span>Ganancia</span></div>':''}
       ${!visibles.length?'<p class="fin-card">Sin movimientos para mostrar.</p>':visibles.map([detalle,gasto,serie][tab]).join('')}`;
     if(el('finAnt')){
       el('finAnt').onclick=()=>{pagina--;listar();};
@@ -85,9 +119,14 @@ const Movimientos=(()=>{
     const {v}=x;
     const producto=p=>fila(texto(p.nombre)+' × '+texto(p.cantidad),p.costo==null||(!p.costo&&!p.costoConfirmado)?'Sin costo':pesos(cent(p.costo*p.cantidad)));
     const entrega=Finanzas.envio(v)?(x.flete?'Envío facturado':'Envío gratis'):'Retiro';
-    return `<details class="fin-card"><summary><span>${fecha(v._dia)} · #${texto(v.numero)}<small>${canal(v)}</small></span>
-      <span>${texto(v.cliente||'Consumidor final')}<small>${texto(v.medioPago||'Sin medio')} · ${v.pagado===false?'Por cobrar':'Cobrado'}</small></span>
-      <span>${pesos(x.total)}<small>Total</small></span><span class="${tono(x.ganancia)}">${pesos(x.ganancia)}<small>Ganancia</small></span></summary>
+    const unico=x.falta.length===1?x.falta[0].campo:null;
+    const motivo=unico==='costoReparto'?'Falta costo de envío':unico==='insumosUsados'?'Falta costo de insumo':x.falta.length?'Falta costo':'Revisar venta';
+    return `<details class="fin-card fin-sale"><summary>
+      <span class="fin-id">#${texto(v.numero)}<small>${fecha(v._dia)}</small></span>
+      <span class="fin-customer">${texto(v.cliente||'Consumidor final')}<small>${canal(v)}</small></span>
+      <span class="fin-paid"><em class="${v.pagado===false?'pend':'pos'}">${v.pagado===false?'Por cobrar':'Cobrado'}</em><small>${texto(v.medioPago||'Sin medio')}</small></span>
+      <span class="fin-amount"><small>Total</small>${pesos(x.total)}</span>
+      <span class="fin-profit ${tono(x.ganancia)}"><small>Ganancia</small>${x.incompleta?motivo:pesos(x.ganancia)}</span></summary>
       <div class="fin-grid fin-split">
         <div><h4>Costos unitarios × cantidad</h4>${(v.items||[]).map(producto).join('')}
           ${(v.insumosUsados||[]).map(p=>producto({...p,costoConfirmado:true})).join('')}

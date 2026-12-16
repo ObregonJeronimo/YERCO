@@ -12,6 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="admin-finanzas.css">
+    <link rel="stylesheet" href="admin-fotos.css">
     <style>
         :root{--bg:#0f1117;--bg-card:#1a1d27;--bg-input:#252836;--border:#2e3140;--text:#e4e4e7;--text-dim:#8b8d97;--accent:#6c8c5e;--accent-light:#8fb37e;--accent-bg:rgba(108,140,94,0.12);--danger:#e54545;--danger-bg:rgba(229,69,69,0.12);--warning:#e6a23c;--warning-bg:rgba(230,162,60,0.12);--success:#5a9a5a;--radius:10px;--font:'DM Sans',sans-serif;--mono:'DM Mono',monospace}
         *{box-sizing:border-box;margin:0;padding:0}body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh}
@@ -679,7 +680,7 @@
           <button class="btn btn-secondary" onclick="statsMesNav(-1)" aria-label="Mes anterior">‹</button>
           <input type="month" id="statsPeriodo" aria-label="Mes de análisis" min="2000-01" class="form-input" onchange="statsElegir(this.value)">
           <button class="btn btn-secondary" id="statsMesSig" onclick="statsMesNav(1)" aria-label="Mes siguiente">›</button>
-          <button class="btn btn-secondary" onclick="statsIrHoy()">Hoy</button>
+          <button class="btn btn-secondary" onclick="statsIrHoy()">Este mes</button>
           <button class="btn btn-secondary" onclick="statsRefrescar()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
         </div>
       </div>
@@ -1822,7 +1823,7 @@ function deltasDeItems(items,signo){
         function verImgExtra(url){if(!url)return;const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out';const img=document.createElement('img');img.src=url;img.style.cssText='max-width:90vw;max-height:90vh;border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,0.5)';ov.appendChild(img);ov.onclick=()=>ov.remove();document.body.appendChild(ov);}
         function compressImage(file,maxWidth,quality){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{URL.revokeObjectURL(img.src);let w=img.width,h=img.height;if(w>maxWidth){h=Math.round(h*(maxWidth/w));w=maxWidth;}const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;canvas.getContext('2d').drawImage(img,0,0,w,h);const tryWebP=()=>{canvas.toBlob(blob=>{if(blob?.type==="image/webp"){blob._ext='webp';blob._mime='image/webp';resolve(blob);}else canvas.toBlob(blob2=>{if(blob2){blob2._ext='jpg';blob2._mime='image/jpeg';resolve(blob2);}else reject(new Error('Error al comprimir'));},'image/jpeg',quality);},'image/webp',quality);};tryWebP();};img.onerror=()=>{URL.revokeObjectURL(img.src);reject(new Error('Error al leer imagen'));};img.src=URL.createObjectURL(file);});}
         async function uploadImage(file){
-            const compressed=await compressImage(file,1200,0.85);
+            const compressed=FotosPDF.procesada(file)?file:await compressImage(file,1200,0.85);
             const ext=compressed._ext||'jpg';
             const mime=compressed._mime||'image/jpeg';
             const name='productos/'+Date.now()+'_'+file.name.replace(/[^a-zA-Z0-9.]/g,'_').replace(/\.[^.]+$/,'')+'.'+ext;
@@ -5265,6 +5266,7 @@ async function previewEditorImg(input,field){
             /* Inicializar pcts por producto si no existen */
             wpNewProds.forEach(r=>{if(r._pctMin===undefined)r._pctMin=35;if(r._pctMay===undefined)r._pctMay=0;});
             el.innerHTML='<div style="background:var(--bg-input);border-radius:var(--radius);padding:0.75rem;margin-bottom:0.75rem"><div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap"><div><label style="font-size:0.78rem;color:var(--text-dim)">Foto común (opcional)</label><div style="display:flex;gap:0.5rem;align-items:center"><button class="btn btn-sm btn-secondary" onclick="wpPickNewImg()" style="white-space:nowrap"><i class="bi bi-image"></i></button><span id="wpNewImgName" style="font-size:0.72rem;color:var(--text-dim)">Sin imagen</span><input type="file" id="wpNewImgInput" accept="image/*" style="display:none" onchange="wpHandleNewImg(this)"></div></div><div><label style="font-size:0.78rem;color:var(--text-dim)">Stock inicial</label><input type="number" class="form-input" id="wpNewStock" value="10" min="0" style="width:70px;padding:4px 8px;font-size:0.85rem"></div><button class="btn btn-sm btn-secondary" onclick="wpToggleNewChk()" style="margin-top:auto;white-space:nowrap"><i class="bi bi-check-all"></i> Todos/Ninguno</button><button class="btn btn-sm" style="background:#67c23a;border-color:#67c23a;color:#fff;margin-top:auto" onclick="wpAddNewProds()" id="wpAddNewBtn"><i class="bi bi-plus-circle"></i> Agregar seleccionados</button></div></div>'+
+            '<p style="font-size:.85rem;margin-bottom:12px;color:#c2ccda">Elegí una foto por producto para preparar el fondo blanco. Usá un fondo liso y dejá espacio alrededor del envase. Solo se sube la versión que confirmes al agregar.</p>'+
             wpNewProds.map((r,i)=>{
                 const costo=r.costo||0;
                 const pMin=r._pctMin||0;
@@ -5278,7 +5280,7 @@ async function previewEditorImg(input,field){
                     '<span style="color:#67c23a;font-weight:500">'+(i+1)+'. '+esc(r.nombre)+'</span></label>'+
                     '<span style="font-family:var(--mono);color:var(--text-dim);font-size:0.82rem">C: $'+costo.toLocaleString('es-AR')+'</span></div>'+
                     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+
-                    '<label class="btn btn-secondary" style="width:auto;padding:4px 7px"><i class="bi bi-image"></i><span>Foto individual</span><input type="file" hidden accept="image/jpeg,image/png,image/webp" id="wpFoto_'+i+'" onchange="wpFotoElegida(this)"></label>'+
+                    '<label class="btn btn-secondary" style="width:auto;padding:4px 7px"><i class="bi bi-image"></i><span>Elegir foto</span><input type="file" hidden accept="image/jpeg,image/png,image/webp" id="wpFoto_'+i+'" onchange="wpFotoElegida(this)"></label><button type="button" hidden class="wp-revisar" onclick="wpFotoElegida(this.previousElementSibling.querySelector(&quot;input&quot;),true)">Revisar foto</button>'+
                     '<select id="wpNCat_'+i+'" class="form-input" style="padding:3px 6px;font-size:0.78rem;flex:1;min-width:120px" onchange="wpNewCatChanged('+i+')"><option value="">(categoria)</option>'+catOpts+'</select>'+
                     '<select id="wpNSub_'+i+'" class="form-input" style="padding:3px 6px;font-size:0.78rem;flex:1;min-width:100px"><option value="">(sin sub)</option></select>'+
                     '<div style="display:flex;align-items:center;gap:3px;background:rgba(45,106,74,0.15);border-radius:6px;padding:3px 6px">'+
@@ -5311,18 +5313,9 @@ async function previewEditorImg(input,field){
             }
         }
         function wpToggleNewChk(){const chks=document.querySelectorAll('.wp-new-chk');const allChecked=[...chks].every(c=>c.checked);chks.forEach(c=>c.checked=!allChecked);}
-        function wpFotoElegida(input){
-            const label=input.parentElement;
-            const foto=input.files[0];
-            label.querySelector('span').textContent=foto?'Cambiar foto':'Foto individual';
-            label.querySelector('img')?.remove();
-            if(!foto)return;
-            const img=new Image(44,44);
-            img.alt='Vista previa';
-            img.style.objectFit='contain';
-            img.onload=img.onerror=()=>URL.revokeObjectURL(img.src);
-            img.src=URL.createObjectURL(foto);
-            label.appendChild(img);
+        function wpFotoElegida(input,reeditar=false){
+            const i=Number(input.id.slice('wpFoto_'.length));
+            FotosPDF.abrir(input,wpNewProds[i].nombre,reeditar);
         }
         function wpPickNewImg(){const inp=document.getElementById('wpNewImgInput');if(inp)inp.click();}
         function wpHandleNewImg(inp){window._wpNewImgFile=inp.files[0];const sp=document.getElementById('wpNewImgName');if(sp)sp.textContent=inp.files[0]?inp.files[0].name:'Sin imagen';}
@@ -5380,7 +5373,7 @@ async function previewEditorImg(input,field){
         async function wpAddNewProds(){if(!wpNewProds.length){showAdminToast('No hay productos nuevos','error');return;}const stock=document.getElementById('wpNewStock').valueAsNumber;
             if(!Number.isInteger(stock)||stock<0)return showAdminToast('Revisá el stock inicial','error');
             const fotos=[];
-            const prods=[];const _slugsBatch=new Set(allProducts.filter(p=>p.slug).map(p=>p.slug));const wpListaId2=document.getElementById('wpListaFiltro')?.value||null;for(let i=0;i<wpNewProds.length;i++){const chk=document.querySelector('.wp-new-chk[data-idx="'+i+'"]');if(chk&&!chk.checked)continue;const cat=document.getElementById('wpNCat_'+i)?.value||'';const sub=document.getElementById('wpNSub_'+i)?.value||'';if(!cat){showAdminToast('Falta categoría en: '+wpNewProds[i].nombre,'error');return;}const costo=wpNewProds[i].costo;const pMin=wpNewProds[i]._pctMin||0;const pMay=wpNewProds[i]._pctMay||0;const precio=roundPrice(Math.round(costo*(1+pMin/100)));const precioMayorista=_redondearMayorista(Math.round(costo*(1+pMay/100)));fotos.push(document.getElementById("wpFoto_"+i)?.files[0]);prods.push({nombre:wpNewProds[i].nombre,nombreMostrado:wpNewProds[i].nombre,slug:(function(){let b=generarSlug(wpNewProds[i].nombre)||'producto';let s=b,n=1;while(_slugsBatch.has(s)){n++;s=b+'-'+n;}_slugsBatch.add(s);return s;})(),costo,porcentaje:pMin,precio,porcentajeMayorista:pMay,precioMayorista:pMay>0?precioMayorista:0,stock,categoria:cat,subcategoria:sub||null,descripcion:wpNewProds[i].nombre,imagen:null,popular:false,lista:wpListaId2||null});}if(!prods.length){showAdminToast('Seleccioná al menos un producto','error');return;}const btn=document.getElementById('wpAddNewBtn');btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Agregando...';try{
+            const prods=[];const _slugsBatch=new Set(allProducts.filter(p=>p.slug).map(p=>p.slug));const wpListaId2=document.getElementById('wpListaFiltro')?.value||null;for(let i=0;i<wpNewProds.length;i++){const chk=document.querySelector('.wp-new-chk[data-idx="'+i+'"]');if(chk&&!chk.checked)continue;const cat=document.getElementById('wpNCat_'+i)?.value||'';const sub=document.getElementById('wpNSub_'+i)?.value||'';if(!cat){showAdminToast('Falta categoría en: '+wpNewProds[i].nombre,'error');return;}const costo=wpNewProds[i].costo;const pMin=wpNewProds[i]._pctMin||0;const pMay=wpNewProds[i]._pctMay||0;const precio=roundPrice(Math.round(costo*(1+pMin/100)));const precioMayorista=_redondearMayorista(Math.round(costo*(1+pMay/100)));fotos.push(FotosPDF.archivo(document.getElementById("wpFoto_"+i)));prods.push({nombre:wpNewProds[i].nombre,nombreMostrado:wpNewProds[i].nombre,slug:(function(){let b=generarSlug(wpNewProds[i].nombre)||'producto';let s=b,n=1;while(_slugsBatch.has(s)){n++;s=b+'-'+n;}_slugsBatch.add(s);return s;})(),costo,porcentaje:pMin,precio,porcentajeMayorista:pMay,precioMayorista:pMay>0?precioMayorista:0,stock,categoria:cat,subcategoria:sub||null,descripcion:wpNewProds[i].nombre,imagen:null,popular:false,lista:wpListaId2||null});}if(!prods.length){showAdminToast('Seleccioná al menos un producto','error');return;}const btn=document.getElementById('wpAddNewBtn');btn.disabled=true;btn.innerHTML='<i class="bi bi-arrow-repeat spin"></i> Agregando...';try{
             const comun=window._wpNewImgFile;
             if(comun&&fotos.some(f=>!f)&&!await pedirConfirmacion('La foto común se aplicará a '+fotos.filter(f=>!f).length+' productos sin foto individual. ¿Continuar?'))return;
             let urlComun=null;
@@ -6651,6 +6644,7 @@ await db.collection('ventasMayoristas').doc(docId).delete();showAdminToast('Vent
     <script src="admin-dialogo.js"></script>
     <script src="admin-pagination.js"></script>
     <script src="admin-alertas.js"></script>
+    <script src="admin-fotos.js"></script>
     <script src="admin-finanzas.js"></script>
     <script src="admin-stats.js"></script>
     <script src="admin-movimientos.js"></script>

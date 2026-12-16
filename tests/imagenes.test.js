@@ -31,7 +31,7 @@ const fotos=[],docs=[];
 const elementos={wpNewStock:{valueAsNumber:0},wpNCat_0:{value:'Frutos'},wpNCat_1:{value:'Frutos'},wpFoto_0:{files:['foto1']},wpFoto_1:{files:['foto2']},wpAddNewBtn:{},wpNewCount:{}};
 const fake=vm.createContext({
   document:{getElementById:id=>elementos[id],querySelector:()=>({checked:true})},
-  window:{},wpNewProds:[{nombre:'A',costo:100},{nombre:'B',costo:200}],
+  window:{},FotosPDF:{archivo:input=>input?.files[0]},wpNewProds:[{nombre:'A',costo:100},{nombre:'B',costo:200}],
   allProducts:[],generarSlug:n=>n,roundPrice:Math.round,_redondearMayorista:Math.round,
   db:{batch:()=>({set:(_,p)=>docs.push(p),commit:async()=>{}}),collection:()=>({doc:()=>({})})},
   async uploadImage(file){fotos.push(file);return 'url-'+file;},showAdminToast(msg,t){if(t==='error')throw Error(msg);},

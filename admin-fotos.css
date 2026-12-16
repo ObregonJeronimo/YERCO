@@ -1,0 +1,32 @@
+#fotoPDF {width:min(850px,96vw); max-height:94dvh; margin:auto; border-radius:18px; border:1px solid var(--border); background:var(--bg-card); color:var(--text); padding:1.25rem; overflow:auto; overscroll-behavior:contain}
+#fotoPDF::backdrop {background:#030611c9}
+#fotoPDF [hidden],.wp-revisar[hidden] {display:none!important}
+#fotoPDF :is(header,footer,.fp-options) {display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#fotoPDF header div {flex:1;min-width:0;overflow-wrap:anywhere}
+#fotoPDF h3 {font-size:1.04rem;margin:.3rem 0}
+#fotoPDF small {font-weight:600;font-size:.7rem;color:var(--accent-light);letter-spacing:.08em}
+#fotoPDF .fp-compare {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:.8rem 0 1.2rem}
+#fotoPDF figure {margin:0;min-width:0}
+#fotoPDF figcaption {font-size:.85rem;margin-bottom:6px;color:#c2cbd9}
+#fotoPDF figure div {background:#10131b;display:grid;place-items:center;aspect-ratio:1;border-radius:10px;overflow:hidden}
+#fotoPDF #fpDespues {background:white}
+#fotoPDF canvas {display:block;max-width:100%;max-height:100%;min-width:0;min-height:0;touch-action:manipulation}
+#fotoPDF figure div {grid-template: minmax(0,1fr) / minmax(0,1fr)}
+#fotoPDF button,#fotoPDF select,.wp-revisar {background:var(--bg-input);color:var(--text);border:1px solid #475064;font:inherit;font-size:.85rem;cursor:pointer;border-radius:8px;padding:.55rem .75rem}
+#fotoPDF button:disabled {opacity:.45;cursor:default}
+#fotoPDF #fpUsar {background:#bde398;color:#142816;font-weight:700}
+#fotoPDF button:hover:not(:disabled) {border-color:#bde398}
+#fotoPDF label {color:#d4dbea;display:flex;align-items:center;gap:8px;font-size:.84rem}
+#fotoPDF input {accent-color:#a5d58c}
+#fotoPDF p {font-size:.85rem;color:#bdc7d4;min-height:2.6em;margin:1rem 0;line-height:1.4}
+#fotoPDF footer {justify-content:flex-end;border-top:1px solid var(--border);padding-top:1rem}
+#fotoPDF footer [data-close] {margin-right:auto}
+#fotoPDF header button {border:none;padding:.15rem .55rem;font-size:1.45rem}
+@media(max-width:640px){
+ #fotoPDF {padding:1rem}
+ #fotoPDF .fp-compare {gap:8px}
+ #fotoPDF .fp-options label {width:100%;justify-content:space-between}
+ #fotoPDF footer button {flex:auto}
+ #fotoPDF #fpUsar {flex-basis:100%}
+ #fotoPDF select {max-width:75%}
+}

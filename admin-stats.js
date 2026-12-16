@@ -224,7 +224,7 @@ function renderStats() {
   if (btnSig) btnSig.disabled = _statsMes >= _mesActual();
 
   cont.innerHTML =
-    renderKpis(t) +
+    '<h4 style="margin:1rem 0 .5rem">Ventas de productos · sin envíos</h4>'+ renderKpis(t) +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:1rem;margin-top:1rem">' +
       renderCalendario(t) + renderDetalleDia() +
     '</div>' +
@@ -253,7 +253,7 @@ function renderKpis(t) {
       (sub ? '<div style="font-size:0.78rem;color:var(--text-dim);margin-top:0.25rem">' + sub + '</div>' : '') +
     '</div>';
   return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem">' +
-    kpi('Facturado en el mes', _sp(t.facturado), t.count + ' venta' + (t.count === 1 ? '' : 's') + ' · sin contar envíos') +
+    kpi('Productos vendidos', _sp(t.facturado), t.count + ' venta' + (t.count === 1 ? '' : 's') + ' · sin contar envíos') +
     kpi('Local (mostrador)', _sp(t.local), t.localCount + ' venta' + (t.localCount === 1 ? '' : 's') + ' · ticket ' + _sp(t.ticketLocal)) +
     kpi('Online (web)', _sp(t.online), t.onlineCount + ' venta' + (t.onlineCount === 1 ? '' : 's') + ' · ticket ' + _sp(t.ticketOnline)) +
     kpi('Ticket promedio', _sp(t.ticket), t.diasConVenta + ' día' + (t.diasConVenta === 1 ? '' : 's') + ' con ventas') +
