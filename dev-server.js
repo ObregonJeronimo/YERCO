@@ -48,6 +48,12 @@ const REWRITES = {
 
 http.createServer((req, res) => {
   let pathname = decodeURIComponent(req.url.split('?')[0]);
+  if (pathname === '/admin/repartos') {
+    res.writeHead(307, { Location: '/repartos' });
+    res.end();
+    return;
+  }
+  if (/^\/admin\/(?:estadisticas\/)?[^/]+\/?$/.test(pathname)) pathname = '/admin.html';
   if (REWRITES[pathname]) pathname = REWRITES[pathname];
 
   const filePath = path.join(ROOT, path.normalize(pathname).replace(/^([/\\])+/, ''));

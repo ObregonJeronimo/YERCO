@@ -9,8 +9,8 @@ const Movimientos=(()=>{
   const fila=(titulo,valor,clase='')=>`<div class="fin-row"><span>${titulo}</span><b class="${clase}">${valor}</b></div>`;
   const tabs=['Ventas','Gastos','Gastos fijos','Análisis'];
   let datos,mes,t,tab,pagina,consulta,tipo;
-  function abrir(d,m){
-    datos=d;mes=m;tab=pagina=0;consulta=tipo='';
+  function abrir(d,m,indice=0){
+    datos=d;mes=m;tab=indice;pagina=0;consulta=tipo='';
     pintar();
   }
   function balance(){
@@ -87,6 +87,7 @@ const Movimientos=(()=>{
     if(tab!==3)listar();
   }
   function seleccionar(indice,filtro=''){
+    window.RutasAdmin?.mes(mes,indice);
     tab=indice;pagina=0;consulta='';tipo=filtro;pintar();
     if(!filtro)return;
     const fila=el('finLista').querySelector('details');
@@ -208,6 +209,7 @@ const Movimientos=(()=>{
         }
         tab=fijo?2:1;pagina=0;
         if(!fijo&&mes!==periodo)statsElegir(periodo);
+        else if(datos===_statsDatos)window.RutasAdmin?.mes(mes,tab);
       });
     };
   }

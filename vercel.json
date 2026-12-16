@@ -10,6 +10,13 @@
       "includeFiles": "index.html"
     }
   },
+  "redirects": [
+    {
+      "source": "/admin/repartos",
+      "destination": "/repartos",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/__/auth/:path*",
@@ -30,6 +37,14 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
+    },
+    {
+      "source": "/admin/:seccion",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/estadisticas/:vista",
+      "destination": "/admin.html"
     },
     {
       "source": "/admin",

@@ -73,9 +73,14 @@ function statsLimpiar(){
   window._statsReq = (window._statsReq||0)+1;
   for(const id of ['finPanel','statsBody','statsComparativa'])document.getElementById(id)?.replaceChildren();
 }
+function statsPestana(){
+  const boton=document.querySelector('#finPanel [data-tab][aria-pressed="true"]');
+  return Number(boton?.dataset.tab)||0;
+}
 function statsRefrescar(){
+  const tab=statsPestana();
   statsLimpiar();
-  return loadStats();
+  return loadStats(tab);
 }
 function statsElegir(mes){
   if(!/^20\d\d-(0[1-9]|1[012])$/.test(mes)||mes>_mesActual()) {
@@ -84,10 +89,11 @@ function statsElegir(mes){
   }
   _statsMes=mes;
   _statsDiaAbierto=null;
-  return loadStats();
+  return loadStats(statsPestana());
 }
-async function loadStats(){
+async function loadStats(tab=0){
   _statsMes ||= _mesActual();
+  window.RutasAdmin?.mes(_statsMes,tab);
   document.getElementById('statsControlesMes').hidden=false;
   document.getElementById('statsVistaMes').setAttribute('aria-pressed','true');
   document.getElementById('statsVistaAnio').setAttribute('aria-pressed','false');
@@ -106,7 +112,7 @@ async function loadStats(){
     const datos=await cargarDatosMes(mes);
     if(req!==window._statsReq)return;
     _statsDatos=datos;
-    Movimientos.abrir(datos,mes);
+    Movimientos.abrir(datos,mes,tab);
     renderStats();
   }catch(e){
     if(req!==window._statsReq)return;
@@ -256,6 +262,7 @@ function tablaGanancias({anio,filas,anual}){
     <p>Las ventas incluyen envíos y saldos por cobrar. Se descuentan mercadería, insumos, reparto y gastos únicos y fijos hasta la fecha.</p>`;
 }
 async function statsGanancias(anio=Number((_statsMes||_mesActual()).slice(0,4)),refrescar=false){
+  window.RutasAdmin?.anual(anio);
   if(refrescar)statsLimpiar();
   _statsDatos=null;
   const req=window._statsReq=(window._statsReq||0)+1;
@@ -583,10 +590,10 @@ function statsMesNav(n) {
   if (destino < '2000-01' || destino > _mesActual()) return;      /* el futuro no tiene datos */
   _statsMes = destino;
   _statsDiaAbierto = null;
-  loadStats();
+  loadStats(statsPestana());
 }
 function statsIrHoy() {
   _statsMes = _mesActual();
   _statsDiaAbierto = Finanzas.hoy();
-  loadStats();
+  loadStats(statsPestana());
 }
