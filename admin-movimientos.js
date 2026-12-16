@@ -20,13 +20,14 @@ const Movimientos=(()=>{
     const cobrado=t.total?Math.round(t.cobrado/t.total*100):0;
     const gastos=t.unicos+t.fijos;
     const resta=v=>v?'− '+pesos(v):pesos(0);
-    const titulo=faltan?'Ganancia por calcular':t.resultado<0?'Pérdida del mes':'Ganancia del mes';
+    const titulo=faltan?'Ganancia por calcular':(t.resultado<0?'Pérdida':'Ganancia')+(t.estimadas?' estimada':' del mes');
     return `<div class="fin-main">
       <section class="fin-card fin-balance">
         <header><div><h4>${titulo}</h4>
           ${faltan?`<div class="fin-warning">${conFaltantes===faltan?'Faltan costos en':'Revisá'} ${faltan} de ${n} ventas</div>`:`<strong class="${tono(t.resultado)}">${pesos(t.resultado)}</strong>`}</div>
           ${conFaltantes?'<button id="finFalta" type="button">Completar costos →</button>':''}
         </header>
+        ${t.estimadas?`<small>${t.estimadas===1?'1 venta incluye':t.estimadas+' ventas incluyen'} costos estimados.</small>`:''}
         <div class="fin-equation">
           ${fila('Ventas con envío incluido',pesos(t.total))}
           ${fila(faltan?'Costos registrados hasta ahora':'Costo de ventas',resta(t.costo))}
@@ -39,7 +40,7 @@ const Movimientos=(()=>{
           ${fila('Mercadería',pesos(t.mercaderia))}
           ${fila('Insumos',pesos(t.insumos))}
           ${fila('Reparto a cargo de YERCO',pesos(t.reparto))}
-          ${fila('Ganancia antes de gastos',faltan?'Faltan costos':pesos(t.total-t.costo))}
+          ${fila(t.estimadas?'Ganancia estimada antes de gastos':'Ganancia antes de gastos',faltan?'Faltan costos':pesos(t.total-t.costo))}
           <hr>
           ${fila('Gastos únicos',pesos(t.unicos))}
           ${fila('Gastos fijos',pesos(t.fijos))}
@@ -67,7 +68,7 @@ const Movimientos=(()=>{
         <input class="form-input" type="search" placeholder="Buscar por cliente o número" aria-label="Buscar venta" id="finBuscar">
         <select class="form-input" aria-label="Filtrar ventas" id="finTipo">
           <option value="">Todas las ventas</option><option value="web">Web</option><option value="local">Mostrador</option>
-          <option value="may">Mayoristas</option><option value="deuda">Por cobrar</option><option value="falta">Faltan costos</option>
+          <option value="may">Mayoristas</option><option value="deuda">Por cobrar</option><option value="falta">Faltan costos</option><option value="estimado">Costos estimados</option>
         </select>
         <button id="finLimpiar" hidden>Limpiar filtros</button>
       </div>
@@ -96,9 +97,9 @@ const Movimientos=(()=>{
   function listar(){
     const q=consulta.trim().toLowerCase().replace(/^#/,'');
     const filas=tab===2?datos.gastos.filter(g=>g.fijo).sort((a,b)=>b.fecha.localeCompare(a.fecha)):
-      tab===1?t.gastos:t.ventas.filter(({v,falta})=>{
+      tab===1?t.gastos:t.ventas.filter(({v,falta,estimada})=>{
         if(!String([v.numero,v.cliente].join(' ')).toLowerCase().includes(q))return false;
-        return !tipo||({web:v._online,local:!v._online,may:v._tipo==='mayorista',deuda:v.pagado===false,falta:!!falta.length})[tipo];
+        return !tipo||({web:v._online,local:!v._online,may:v._tipo==='mayorista',deuda:v.pagado===false,falta:!!falta.length,estimado:estimada})[tipo];
       });
     const n=15;
     pagina=Math.min(pagina,Math.max(0,Math.ceil(filas.length/n)-1));
@@ -114,6 +115,13 @@ const Movimientos=(()=>{
     }
     el('finLista').querySelectorAll('[data-frenar]').forEach(b=>b.onclick=()=>frenar(b,visibles[+b.dataset.frenar]));
     el('finLista').querySelectorAll('[data-anular]').forEach(b=>b.onclick=()=>frenar(b,visibles[+b.dataset.anular].g));
+    el('finLista').querySelectorAll('[data-insumos]').forEach(btn=>btn.onclick=()=>switchSection('insumos'));
+    el('finLista').querySelectorAll('[data-revisar]').forEach(btn=>btn.onclick=()=>{
+      const form=btn.parentElement.nextElementSibling;
+      form.hidden=!form.hidden;
+      btn.setAttribute('aria-expanded',String(!form.hidden));
+      btn.textContent=form.hidden?'Cargar costos reales':'Cerrar';
+    });
     el('finLista').querySelectorAll('[data-costos]').forEach(f=>f.onsubmit=e=>{e.preventDefault();completar(f,visibles[+f.dataset.costos]);});
   }
   function detalle(x,i){
@@ -121,13 +129,14 @@ const Movimientos=(()=>{
     const producto=(p,insumo)=>{
       const falta=Finanzas.sinCosto(p,insumo);
       const valor=!(+p.cantidad>0)?'Revisar cantidad':falta?'Falta registrar':pesos(cent(p.costo*p.cantidad));
-      return fila(texto(p.nombre)+' × '+texto(p.cantidad),valor,falta?'pend':'');
+      const estimado=!insumo&&!falta&&p.costoEstimado===true;
+      return fila(texto(p.nombre)+' × '+texto(p.cantidad),estimado?'Estimado · '+valor:valor,falta?'pend':estimado?'fin-est':'');
     };
     const entrega=Finanzas.envio(v)?(x.flete?'Envío facturado':'Envío gratis'):'Retiro';
     const unico=x.falta.length===1?x.falta[0].campo:null;
     const motivo=unico==='costoReparto'?'Falta costo de envío':unico==='insumosUsados'?'Falta costo de insumo':x.falta.length?'Falta costo':'Revisar venta';
     return `<details class="fin-card fin-sale"><summary>
-      <span class="fin-id">#${texto(v.numero)}<small>${fecha(v._dia)}</small></span>
+      <span class="fin-id">#${texto(v.numero)}<small>${fecha(v._dia)}</small>${x.estimada?'<span class="fin-est">Con estimación</span>':''}</span>
       <span class="fin-customer">${texto(v.cliente||'Consumidor final')}<small>${canal(v)}</small></span>
       <span class="fin-paid"><em class="${v.pagado===false?'pend':'pos'}">${v.pagado===false?'Por cobrar':'Cobrado'}</em><small>${texto(v.medioPago||'Sin medio')}</small></span>
       <span class="fin-amount"><small>Total</small>${pesos(x.total)}</span>
@@ -136,13 +145,19 @@ const Movimientos=(()=>{
         <div><h4>Costos unitarios × cantidad</h4>${(v.items||[]).map(p=>producto(p,false)).join('')}
           ${(v.insumosUsados||[]).map(p=>producto(p,true)).join('')}
           ${fila('Costo de reparto',x.falta.some(p=>p.campo==='costoReparto')?'Falta registrar':pesos(x.reparto))}
-          ${fila(x.incompleta?'Costo parcial registrado':'Costo total',pesos(x.costo))}</div>
+          ${fila((x.incompleta?'Costo parcial':'Costo total')+(x.estimada?' estimado':''),pesos(x.costo))}</div>
         <div><h4>Resultado de la venta</h4>
           ${fila('Productos con descuentos',pesos(x.total-x.flete))}
           ${fila(entrega,pesos(x.flete))}
           ${fila('Total de venta',pesos(x.total))}
-          ${fila('Ganancia antes de gastos',pesos(x.ganancia),tono(x.ganancia))}</div>
+          ${fila(x.estimada?'Ganancia estimada antes de gastos':'Ganancia antes de gastos',pesos(x.ganancia),tono(x.ganancia))}</div>
       </div>
+      ${x.estimada?`<div class="fin-est-info">Se usó el costo del catálogo${v.items[x.estimados[0].index].fechaEstimacion?' del '+texto(fecha(v.items[x.estimados[0].index].fechaEstimacion)):''} para los productos marcados.
+        <button type="button" class="btn btn-secondary btn-sm" data-revisar aria-expanded="false">Cargar costos reales</button></div>
+        <form hidden data-costos="${i}" data-reales><p>Ingresá solo los costos unitarios que puedas confirmar. Los demás siguen estimados.</p>
+          ${x.estimados.map((p,j)=>`<label>${texto(p.nombre)}<input class="form-input" name="c${j}" inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>`).join('')}
+          <button class="btn btn-primary">Guardar costos reales</button></form>`:''}
+      ${x.falta.some(p=>p.campo==='insumosUsados')?'<div class="fin-est-info">Si el insumo siempre costó lo mismo, cargalo una vez para todas las ventas pendientes.<button class="btn btn-secondary btn-sm" type="button" data-insumos>Ir a Insumos</button></div>':''}
       ${x.falta.length?`<form data-costos="${i}"><p>Ingresá el costo por unidad al momento de la venta. Dejá en blanco lo que no sepas. Usá 0 solo si fue gratis.</p>
         ${x.falta.map((p,j)=>`<label>${texto(p.nombre)}<input class="form-input" name="c${j}" inputmode="numeric" maxlength="10" pattern="[0-9]+" oninput="limpiarMonto(this)"></label>`).join('')}
         <button class="btn btn-primary">Guardar costos</button></form>`:x.incompleta?'<p>Revisá los productos y cantidades en Ventas.</p>':''}
@@ -226,7 +241,8 @@ const Movimientos=(()=>{
   async function completar(form,x){
     const v=x.v, may=v._tipo==='mayorista';
     const ref=db.collection(may?'ventasMayoristas':'ventas').doc(v.docId);
-    const importes=x.falta.map((_,j)=>{
+    const campos=form.dataset?.reales!=null?x.estimados:x.falta;
+    const importes=campos.map((_,j)=>{
       const valor=form.elements['c'+j].value.trim();
       return valor===''?null:Number(valor);
     });
@@ -240,14 +256,18 @@ const Movimientos=(()=>{
         const actual=(await tx.get(ref)).data();
         if(!actual||Finanzas.firmaCostos(actual)!==Finanzas.firmaCostos(v))throw Error('Venta modificada');
         const patch={costosActualizadosEn:ahora(),costosActualizadosPor:auth.currentUser.uid};
-        x.falta.forEach(({campo,index},j)=>{
+        campos.forEach(({campo,index},j)=>{
           if(importes[j]===null)return;
           if(campo==='costoReparto')patch.costoReparto=importes[j];
           else{
             patch[campo]=actual[campo];
-            Object.assign(patch[campo][index],{costo:importes[j],costoConfirmado:true});
+            const linea=patch[campo][index];
+            Object.assign(linea,{costo:importes[j],costoConfirmado:true});
+            delete linea.costoEstimado;
+            delete linea.fechaEstimacion;
           }
         });
+        if(patch.insumosUsados)patch.insumosSinCosto=Finanzas.pendientesInsumos(patch.insumosUsados);
         tx.update(ref,patch);
         return patch;
       });

@@ -109,3 +109,8 @@
  #sec-stats #finFalta {width:100%}
  .fin-main {gap:.7rem}
 }
+
+#finPanel .fin-est {color:#b7c8ff;font-size:.8rem}
+#finPanel .fin-id .fin-est {display:block;margin-top:.15rem}
+#finPanel .fin-est-info {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;justify-content:space-between;padding:.75rem 1rem;font-size:.82rem;color:#c6d3f8;border-top:1px solid var(--border)}
+#finPanel form[hidden] {display:none}
