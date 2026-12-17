@@ -109,6 +109,13 @@ service cloud.firestore {
            arriba. 300 sigue acotando el abuso sin tirar pedidos de verdad. */
         && request.resource.data.items.size() <= 300
         && request.resource.data.origen == 'web'
+        // Una cuenta sólo puede solicitar canjes y descuentos para su propio UID.
+        && (request.resource.data.get('clienteAuthUid',null) == request.auth.uid
+          || (request.resource.data.get('clienteAuthUid',null) == null
+            && request.resource.data.get('puntosUsar',0) == 0
+            && request.resource.data.get('puntosDescuento',0) == 0))
+        && request.resource.data.estado == 'pendiente'
+        && !request.resource.data.keys().hasAny(['ventaId','puntosAplicados'])
         /* Estos los escribe SOLO procesarPuntosPedido despues de revalidar contra el saldo.
            Si el cliente pudiera mandarlos, un pedido nacia diciendo "puntos aplicados" y si la
            funcion fallaba el panel le creia. */

@@ -565,7 +565,7 @@
             <button type="button" onclick="ptDevolver(1)">1%</button><button type="button" onclick="ptDevolver(2)">2%</button><button type="button" onclick="ptDevolver(3)">3%</button><button type="button" onclick="ptDevolver(5)">5%</button>
           </div>
           <div class="pt-ejemplo" id="ptEjemplo"></div>
-          <p class="pt-nota"><i class="bi bi-info-circle"></i> Los puntos se suman cuando la venta está en "Pagó" y el pedido en "Entregado". El envío no suma.</p>
+          <p class="pt-nota"><i class="bi bi-info-circle"></i> Las ventas minoristas suman puntos a la cuenta web al marcar «Pagó». Si hay un pedido, también debe figurar como «Entregado». El envío no suma.</p>
         </div></div>
 
         <div class="pt-paso"><div class="pt-paso-num">3</div><div class="pt-paso-cuerpo">
@@ -2931,16 +2931,14 @@ const _pedOrigen=window._pedidoOrigenVentaId?pedidosData.find(x=>x.docId===windo
 const _yaDescontado=!!(_pedOrigen&&_pedOrigen.stockDescontado);
 const _ventaPoseeStock=_yaDescontado||!!DESCONTAR_STOCK;
 const _ptV=window._pedidoPuntosVenta;const _totV=calcularTotalesVenta();
-/* pedidoId + puntosUsados: si se borra esta venta, puntosVenta devuelve los puntos del pedido */
-const venta={numero:num,resenaId:resenaOk?resenaId:null,pedidoId:window._pedidoOrigenVentaId||null,puntosUsados:_ptV&&_totV.puntosMonto>0?(Number(_ptV.usar)||0):0,puntosDescuento:_totV.puntosMonto||0,fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,...lineas,subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,cupon:window._pedidoCuponVenta||null,usuario:auth.currentUser?auth.currentUser.email:'',medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(document.getElementById('ventaMedio').value):null),origen:window._pedidoOrigenVentaId?'web':'mostrador',pedidoId:window._pedidoOrigenVentaId||null,stockDescontado:_ventaPoseeStock,creadoEn:firebase.firestore.FieldValue.serverTimestamp()};const ventaRefNueva=await db.collection('ventas').add(venta);/* el contador ya quedo escrito dentro de la transaccion de arriba *//* Descontar stock de productos (gondola). Si la venta viene de un pedido web el
+/* El pedido vinculado permite devolver también los canjes sin descuento en pesos. */
+const venta={numero:num,resenaId:resenaOk?resenaId:null,pedidoId:window._pedidoOrigenVentaId||null,puntosUsados:_ptV&&_totV.puntosMonto>0?(Number(_ptV.usar)||0):0,puntosDescuento:_totV.puntosMonto||0,fecha:fechaVenta,cliente:document.getElementById('ventaCliente').value.trim()||'Consumidor Final',clienteId:document.getElementById('ventaClienteId').value&&!document.getElementById('ventaClienteId').value.startsWith('auth:')?document.getElementById('ventaClienteId').value:null,clienteAuthUid:document.getElementById('ventaClienteId').value?.startsWith('auth:')?document.getElementById('ventaClienteId').value.replace('auth:',''):null,medioPago:document.getElementById('ventaMedio').value,pagado:document.getElementById('ventaPagado').checked,ccPagado:document.getElementById('ventaPagado').checked,tipoEntrega:ventaTipoEntrega,costoReparto:ventaTipoEntrega==='envio'?Finanzas.leerPesos('vReparto'):0,...lineas,subtotalProductos:subtotalProductos,descuentoPct:totales.descuentoPct||0,descuentoMonto:totales.descuentoMonto||0,descuentoFijo:_ventaDescMonto!=null,envio:envio,envioGratis:ventaTipoEntrega==='envio'&&envio===0,envioBase:_ventaEnvioBase,total:total,cupon:window._pedidoCuponVenta||null,usuario:auth.currentUser?auth.currentUser.email:'',medioPagoKey:(typeof keyDeMedio==='function'?keyDeMedio(document.getElementById('ventaMedio').value):null),origen:window._pedidoOrigenVentaId?'web':'mostrador',pedidoId:window._pedidoOrigenVentaId||null,stockDescontado:_ventaPoseeStock,creadoEn:firebase.firestore.FieldValue.serverTimestamp()};await ptCrearVenta(venta,_pedOrigen,_yaDescontado);/* el contador ya quedo escrito dentro de la transaccion de arriba *//* Descontar stock de productos (gondola). Si la venta viene de un pedido web el
    stock YA lo descontó la tienda al confirmar, asi que no se resta dos veces. */
 /* Se mira la bandera del pedido, no de donde viene la venta. Antes alcanzaba con
    que la venta naciera de un pedido web para NO descontar, dando por hecho que la
    tienda ya lo habia hecho; si esa vez fallaba, las unidades no se restaban nunca
    y nadie se enteraba. Ahora: se descuenta salvo que alguien ya lo haya hecho. */
-if(!_yaDescontado)await aplicarStockProductos(deltasDeItems(ventaItems,-1));/* Descontar insumos */await aplicarStockInsumos(deltasDeInsumos(ventaInsumosUsados,-1));logAction('crear','Venta #'+num+' - $'+total.toLocaleString('es-AR'),venta.cliente+' | '+venta.medioPago+' | '+(ventaTipoEntrega==='envio'?'Envio':'Retiro')+' | '+ventaItems.length+' items'+(ventaInsumosUsados.length?' | insumos: '+ventaInsumosUsados.map(u=>u.nombre+'x'+u.cantidad).join(', '):''));showAdminToast('Venta #'+num+' registrada','success');/* Marcar pedido origen como confirmado */if(window._pedidoOrigenVentaId){try{/* Usamos el id que devolvio add(): buscar "la venta con el numero mas alto" ataba el pedido a la venta equivocada si el otro admin registraba una en el medio */const ventaDocId=ventaRefNueva.id;/* stockDescontado:false traspasa la responsabilidad del stock a la venta:
-   sin esto, borrar el pedido Y la venta devolveria la mercaderia dos veces. */
-await db.collection('pedidos').doc(window._pedidoOrigenVentaId).update({estado:'confirmado',ventaId:ventaDocId,stockDescontado:false,confirmedAt:firebase.firestore.FieldValue.serverTimestamp()});const ped=pedidosData.find(x=>x.docId===window._pedidoOrigenVentaId);if(ped){ped.estado='confirmado';ped.stockDescontado=false;if(ventaDocId)ped.ventaId=ventaDocId;}}catch(e){console.warn('No se pudo marcar pedido como confirmado:',e);}window._pedidoOrigenVentaId=null;}}sessionStorage.removeItem(STOCK_BAJO_VISTOS_KEY);statsLimpiar();closeVentaModal();editingVentaId=null;editingVentaOriginal=null;loadVentas();if(ventaInsumosUsados.length)checkStockBajoInsumos();}catch(e){showAdminToast('Error: '+e.message,'error');}finally{modal.inert=false;btn.disabled=false;btn.innerHTML=editingVentaId?'<i class="bi bi-check-lg"></i> Guardar cambios':'<i class="bi bi-check-lg"></i> Registrar Venta';}}
+if(!_yaDescontado)await aplicarStockProductos(deltasDeItems(ventaItems,-1));/* Descontar insumos */await aplicarStockInsumos(deltasDeInsumos(ventaInsumosUsados,-1));logAction('crear','Venta #'+num+' - $'+total.toLocaleString('es-AR'),venta.cliente+' | '+venta.medioPago+' | '+(ventaTipoEntrega==='envio'?'Envio':'Retiro')+' | '+ventaItems.length+' items'+(ventaInsumosUsados.length?' | insumos: '+ventaInsumosUsados.map(u=>u.nombre+'x'+u.cantidad).join(', '):''));showAdminToast('Venta #'+num+' registrada','success');window._pedidoOrigenVentaId=null;}sessionStorage.removeItem(STOCK_BAJO_VISTOS_KEY);statsLimpiar();closeVentaModal();editingVentaId=null;editingVentaOriginal=null;loadVentas();if(ventaInsumosUsados.length)checkStockBajoInsumos();}catch(e){showAdminToast('Error: '+e.message,'error');}finally{modal.inert=false;btn.disabled=false;btn.innerHTML=editingVentaId?'<i class="bi bi-check-lg"></i> Guardar cambios':'<i class="bi bi-check-lg"></i> Registrar Venta';}}
 
         /* Genera un link de resena anonimo (sin venta asociada) y lo muestra en un modal para copiar */
         async function generarLinkResena(){
@@ -3562,7 +3560,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                        se suman recien en "Entregado" (puntosEstadoPedido). Al convertirlo en venta queda
                        "Confirmado" y nadie lo movia, asi que ningun pedido web sumaba puntos (30/11). */
                     if(p.clienteAuthUid&&p.ventaId&&(p.estado||'pendiente')!=='entregado'){
-                        cards+='<div class="kcard-pts"><span><i class="bi bi-stars"></i> Sus puntos se suman cuando lo marques Entregado</span><button type="button" onclick="event.stopPropagation();marcarEntregadoPedido(\''+p.docId+'\')"><i class="bi bi-bag-check"></i> Marcar entregado</button></div>';
+                        cards+='<div class="kcard-pts"><span><i class="bi bi-stars"></i> Suma puntos cuando esté pagado y entregado</span><button type="button" onclick="event.stopPropagation();marcarEntregadoPedido(\''+p.docId+'\')"><i class="bi bi-bag-check"></i> Marcar entregado</button></div>';
                     }
                     cards+='</div>';
                 });
@@ -3769,16 +3767,17 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                 showAdminToast('Este pedido ya se convirtió en venta. No se puede facturar dos veces.','error');
                 return;
             }
-            closePedidoModal();
             if(!allProducts.length)await loadProducts();
+            try{ptValidarConversion(p);}catch(e){showAdminToast(e.message,'error');return;}
+            closePedidoModal();
             if(!insumosData.length){try{const s=await db.collection('insumos').orderBy('nombre').get();insumosData=s.docs.map(d=>({id:d.id,...d.data()}));}catch(e){}}
             openVentaModal();
             /* Vista previa local. Al guardar se consultan los costos en el servidor. */
-            /* Puntos: si la funcion los aplico (o todavia los esta procesando) el descuento viaja a
+            /* Puntos: si la funcion los aplico el descuento viaja a
                la venta. Si los RECHAZO, el producto canjeado se cobra a precio de catalogo: el
                cliente no tenia los puntos para llevarselo gratis. */
             const _ptOk=ptDescuentoDePedido(p);
-            const _ptRechazado=p.puntosEstado==='rechazado'||p.puntosEstado==='error';
+            const _ptRechazado=p.puntosEstado==='rechazado'||p.puntosEstado==='devuelto';
             ventaItems=(p.items||[]).map(function(i){const _prod=allProducts.find(x=>x.id===i.id);
                 if(i.canje===true){
                     const _cobrar=_ptRechazado&&_prod;
@@ -3883,6 +3882,12 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
         }
         function openPedidoModal(docId){
             editingPedidoId=docId||null;
+            document.getElementById('pedClienteAuthInfo').style.display='none';
+            document.getElementById('pedClienteWebWrap').style.display='none';
+            const selector=document.querySelector('#pedidoModal .cliente-select-wrap');
+            if(selector)selector.style.display='';
+            const nuevoCliente=document.querySelector('#pedidoModal .btn[onclick*="openClienteModal"]');
+            if(nuevoCliente)nuevoCliente.style.display='';
             pedItems=[];pedInsumosUsados=[];_pedEnvioBase=null;_pintarAvisoEnvioPedido(null);_pedidoPuntos=null;{const _pa=document.getElementById('pedPuntosAviso');if(_pa)_pa.innerHTML='';}pedTipoEntrega=HACE_ENVIOS?'envio':'retiro';pedClienteSelected=false;_pedClienteDatos={telefono:'',email:''};pedidoDirty=false;_pedidoCupon=null;
             document.getElementById('pedFecha').value=new Date().toISOString().split('T')[0];
             document.getElementById('pedCliente').value='';
@@ -3896,6 +3901,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     _pintarAvisoEnvioPedido(p);
                     document.getElementById('pedidoModalTitle').innerHTML='<i class="bi bi-bag-check"></i> Pedido #'+nroPed(p.numero||0);
                     /* Si vino de la web, mostrar nombre web readonly y limpiar búsqueda BDD */
+                    _pedClienteDatos={telefono:p.telefono||'',email:p.clienteEmail||''};
                     const esWeb=p.origen==='web';
                     const webWrap=document.getElementById('pedClienteWebWrap');
                     if(webWrap)webWrap.style.display=esWeb?'block':'none';
@@ -3924,13 +3930,13 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                                 if(nuevoBtn)nuevoBtn.style.display='';
                             }
                         }
-                        document.getElementById('pedCliente').value=p.clienteId?(p.cliente||''):'';
-                        document.getElementById('pedClienteId').value=p.clienteId||'';
-                        pedClienteSelected=!!(p.clienteId);
+                        document.getElementById('pedCliente').value=ptClientePedido(p)?(p.cliente||p.clienteWeb||''):'';
+                        document.getElementById('pedClienteId').value=ptClientePedido(p);
+                        pedClienteSelected=!!ptClientePedido(p);
                     }else{
                         document.getElementById('pedCliente').value=p.cliente||'';
-                        document.getElementById('pedClienteId').value=p.clienteId||'';
-                        pedClienteSelected=!!(p.clienteId);
+                        document.getElementById('pedClienteId').value=ptClientePedido(p);
+                        pedClienteSelected=!!ptClientePedido(p);
                     }
                     document.getElementById('pedMedio').value=p.medioPago||'Efectivo';
                     if(p.creadoEn){const d=p.creadoEn;const yyyy=d.getFullYear(),mm=String(d.getMonth()+1).padStart(2,'0'),dd=String(d.getDate()).padStart(2,'0');document.getElementById('pedFecha').value=yyyy+'-'+mm+'-'+dd;}
@@ -3946,7 +3952,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     pedTipoEntrega=HACE_ENVIOS?(p.tipoEntrega||'envio'):'retiro';
                     document.querySelectorAll('[data-ped-entrega]').forEach(b=>b.classList.toggle('active',b.getAttribute('data-ped-entrega')===pedTipoEntrega));
                     document.getElementById('savePedidoBtn').innerHTML='<i class="bi bi-check-lg"></i> Guardar cambios';
-                    /* Mostrar boton Convertir a venta si no esta entregado */
+                    /* La entrega puede ocurrir antes de registrar el cobro. */
                     const convBtn=document.getElementById('convertirVentaBtn');
                     if(convBtn){
                         /* Ya convertido = ya tiene una venta asociada. Antes el boton seguia
@@ -3955,7 +3961,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                            nuevo, y pedido.ventaId pasaba a apuntar a la segunda dejando la
                            primera huerfana. */
                         const yaConvertido=!!p.ventaId;
-                        convBtn.style.display=(p.estado!=='entregado'&&!yaConvertido)?'inline-flex':'none';
+                        convBtn.style.display=yaConvertido?'none':'inline-flex';
                         /* Un pedido web trae clienteAuthUid y puede no tener clienteId si ese
                            cliente nunca se sincronizo a la coleccion clientes. Pidiendo solo
                            clienteId, esos pedidos no se podian convertir NUNCA: el boton
@@ -4109,6 +4115,7 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
                     actualizadoEn:firebase.firestore.FieldValue.serverTimestamp()
                 };
                 if(editingPedidoId){
+                    ptDatosEdicion(pedidosData.find(x=>x.docId===editingPedidoId),data);
                     await db.collection('pedidos').doc(editingPedidoId).update(data);
                     /* Actualizar en memoria */
                     const pMem=pedidosData.find(x=>x.docId===editingPedidoId);
@@ -4522,10 +4529,10 @@ await db.collection('ventas').doc(docId).delete();showAdminToast('Venta #'+num+'
             return out;
         }
         function _clienteItemHTML(cl){
-            var idStr=(cl.tipo==='auth'&&cl.clienteId)?'<span style="font-family:var(--mono);color:var(--accent-light);font-size:0.72rem">#'+cl.clienteId+'</span> ':'';
+            var idStr=(cl.tipo==='auth'&&cl.clienteId)?'<span style="font-family:var(--mono);color:var(--accent-light);font-size:0.72rem">#'+esc(String(cl.clienteId))+'</span> ':'';
             var sub=cl.tipo==='auth'
-                ?'<i class="bi bi-person-check" style="color:#a78bfa"></i> '+esc(cl.email||cl.telefono||'')
-                :'<i class="bi bi-person" style="color:#8d8b85"></i> '+esc(cl.email||cl.telefono||'sin datos');
+                ?'<i class="bi bi-person-check" style="color:#a78bfa"></i> Cuenta web · '+esc(cl.email||cl.telefono||'')
+                :'<i class="bi bi-person" style="color:#8d8b85"></i> Ficha manual sin puntos · '+esc(cl.email||cl.telefono||'sin datos');
             return '<span>'+idStr+esc(cl.nombre)+'</span><small>'+sub+'</small>';
         }
         function showClienteSelect(){

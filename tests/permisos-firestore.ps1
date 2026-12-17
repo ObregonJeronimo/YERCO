@@ -48,7 +48,20 @@ $antes=$freno.Clone();$antes.freno='2026-10'
 $despues=$freno.Clone();$despues.freno='2027-11'
 $ultimo=$freno.Clone();$ultimo.freno='2027-10'
 $primero=$freno.Clone();$primero.freno='2026-11'
+$pedido=@{cliente='Prueba';telefono='12345678';items=@(@{id='item';cantidad=1;precio=3000});total=3000;estado='pendiente';origen='web';creadoEn='2026-12-16T15:01:00Z'}
+$propio=$pedido+@{clienteAuthUid='prueba';puntosUsar=50;puntosDescuento=1250}
 $cases=@(
+ New-YercoCase create ALLOW usuario $propio $null 'pedidos/p1'
+ New-YercoCase create ALLOW usuario $pedido $null 'pedidos/p1'
+ New-YercoCase create DENY usuario ($pedido+@{clienteAuthUid='otro'}) $null 'pedidos/p1'
+ New-YercoCase create DENY usuario ($pedido+@{puntosUsar=50}) $null 'pedidos/p1'
+ New-YercoCase create DENY usuario ($propio+@{ventaId='x'}) $null 'pedidos/p1'
+ New-YercoCase create DENY usuario ($propio+@{puntosEstado='aplicado'}) $null 'pedidos/p1'
+ New-YercoCase get ALLOW usuario $null $null 'puntos/prueba'
+ New-YercoCase get DENY usuario $null $null 'puntos/otro'
+ New-YercoCase get ALLOW usuario $null $null 'puntos/prueba/movs/m'
+ New-YercoCase create DENY usuario @{saldo=50} $null 'puntos/prueba'
+ New-YercoCase create DENY usuario @{puntos=50} $null 'puntos/prueba/movs/m'
  New-YercoCase create DENY admin $malDia
  New-YercoCase create DENY admin $malFin
  New-YercoCase update DENY admin $antes $mensual

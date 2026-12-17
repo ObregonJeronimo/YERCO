@@ -114,8 +114,9 @@ async function procesarPedido(pedidoId, snap) {
 
   const res = await db().runTransaction(async t => {
     const movRef = refMov(uid, 'pedido_' + pedidoId);
-    const [cfgS, saldoS, movS] = await t.getAll(refConfig(), refPuntos(uid), movRef);
-    if (movS.exists) return {ya: true};
+    const [cfgS, saldoS, movS, pedidoS] = await t.getAll(refConfig(), refPuntos(uid), movRef, snap.ref);
+    if (movS.exists || !pedidoS.exists || pedidoS.data().puntosEstado === 'devuelto') return {ya: true};
+    if (pedidoS.data().clienteAuthUid !== uid) return {errores: ['La cuenta del pedido cambió']};
     const cfg = normalizarConfig(cfgS.exists ? cfgS.data() : null);
     const errores = [];
     if (!habilitadoPara(cfg, uid)) errores.push('El programa de puntos no está activo');
@@ -153,12 +154,13 @@ async function procesarPedido(pedidoId, snap) {
     const cupon = p.cupon ? Math.max(0, Number(p.cupon.monto) || 0) : 0;
     const base = Math.max(0, baseProductos - cupon);
     const descEsperado = usar * cfg.valorPunto;
+    if (usar && !cfg.valorPunto) errores.push('El descuento con puntos está desactivado');
     if (usar > 0) {
       if (p.cupon && !cfg.combinarConCupon) errores.push('Los puntos no se combinan con cupones');
       if (usar < cfg.minimoParaUsar) errores.push('Se necesitan al menos ' + cfg.minimoParaUsar + ' puntos para usarlos');
       if (descEsperado > maxDescuentoPesos(cfg, base)) errores.push('El descuento supera el tope del ' + cfg.topePorcentaje + '%');
     }
-    if (Math.abs(descPedido - descEsperado) > 1) errores.push('El descuento del pedido ($' + descPedido + ') no coincide con los puntos usados ($' + descEsperado + ')');
+    if (!Number.isSafeInteger(Number(p.puntosUsar || 0)) || Number(p.puntosUsar || 0)<0 || !Number.isFinite(descPedido) || Math.round(descPedido*100) !== Math.round(descEsperado*100)) errores.push('El descuento del pedido ($' + descPedido + ') no coincide con los puntos usados ($' + descEsperado + ')');
 
     const saldo = Number(datosSaldo.saldo) || 0;
     const total = usar + puntosCanje;
@@ -220,7 +222,9 @@ async function devolverUso(uid, pedidoId, motivo) {
     const upd = {saldo: FV.increment(pts), usadoTotal: FV.increment(-pts), actualizadoEn: FV.serverTimestamp()};
     if (canjes.length) {
       upd.canjesPorPremio = {};
-      canjes.forEach(c => { upd.canjesPorPremio[c.premioId] = FV.increment(-(Number(c.cantidad) || 0)); });
+      const cantidades = new Map();
+      for (const c of canjes) cantidades.set(c.premioId, (cantidades.get(c.premioId) || 0) + (Number(c.cantidad) || 0));
+      cantidades.forEach((cantidad, id) => { upd.canjesPorPremio[id] = FV.increment(-cantidad); });
     }
     t.set(refPuntos(uid), upd, {merge: true});
     t.set(devol, {tipo: 'devolucion', puntos: pts, motivo, pedidoId, pedidoNum: usoS.data().pedidoNum || null, fecha: FV.serverTimestamp()});
@@ -239,11 +243,14 @@ exports.devolverPuntosPedido = onDocumentDeleted(
       try {
         const vRef = db().collection('ventas').doc(String(p.ventaId));
         const v = await vRef.get();
-        if (v.exists) await vRef.update({pedidoEstadoFinal: p.estado || ''});
+        if (v.exists) {
+          if (v.data().pedidoId === event.params.pedidoId) await vRef.update({pedidoEstadoFinal: p.estado || ''});
+          return;
+        }
       } catch (e) {
         logger.error('No se pudo anotar el estado final del pedido en la venta ' + p.ventaId, e);
+        return;
       }
-      return;
     }
     if (p.puntosEstado !== 'aplicado' || !p.clienteAuthUid) return;
     try {
@@ -285,9 +292,13 @@ function anteriorAlCorte(venta, corteS) {
   return c.toMillis() < desde.toMillis();
 }
 
-async function ajustarGanado(uid, ventaId, venta) {
+async function ajustarGanado(uid, ventaId) {
   const movRef = refMov(uid, 'venta_' + ventaId);
   await db().runTransaction(async t => {
+    // Los eventos de pago y entrega pueden llegar repetidos o fuera de orden.
+    const actualS = await t.get(db().collection('ventas').doc(ventaId));
+    const vigente = actualS.exists ? actualS.data() : null;
+    const venta = vigente && vigente.clienteAuthUid === uid ? vigente : null;
     const pedRef = venta && venta.pedidoId ? db().collection('pedidos').doc(String(venta.pedidoId)) : null;
     const corteRef = db().collection('config').doc('puntosCorte');
     const [cfgS, corteS, movS, pedS] = await t.getAll(refConfig(), corteRef, movRef, ...(pedRef ? [pedRef] : []));
@@ -330,10 +341,10 @@ exports.puntosVenta = onDocumentWritten(
     const uidDespues = despues && despues.clienteAuthUid;
     try {
       /* Si se cambio el cliente de la venta, al anterior se le saca lo que habia ganado */
-      if (uidAntes && uidAntes !== uidDespues) await ajustarGanado(uidAntes, ventaId, null);
-      if (uidDespues) await ajustarGanado(uidDespues, ventaId, despues);
+      if (uidAntes && uidAntes !== uidDespues) await ajustarGanado(uidAntes, ventaId);
+      if (uidDespues) await ajustarGanado(uidDespues, ventaId);
       /* Venta borrada que habia usado puntos de un pedido: se devuelven */
-      if (!despues && antes && antes.pedidoId && Number(antes.puntosUsados) > 0 && uidAntes) {
+      if (!despues && antes && antes.pedidoId && uidAntes) {
         await devolverUso(uidAntes, antes.pedidoId, 'Venta #' + (antes.numero || '') + ' eliminada');
       }
     } catch (e) {
@@ -348,12 +359,12 @@ exports.puntosEstadoPedido = onDocumentUpdated(
   async event => {
     const antes = event.data.before.data() || {};
     const despues = event.data.after.data() || {};
-    if (antes.estado === despues.estado || !despues.ventaId) return;
+    if (!despues.ventaId || (antes.estado === despues.estado && antes.ventaId === despues.ventaId)) return;
     try {
       const v = await db().collection('ventas').doc(String(despues.ventaId)).get();
       if (!v.exists) return;
       const venta = v.data();
-      if (venta.clienteAuthUid) await ajustarGanado(venta.clienteAuthUid, v.id, venta);
+      if (venta.clienteAuthUid && venta.pedidoId === event.params.pedidoId) await ajustarGanado(venta.clienteAuthUid, v.id);
     } catch (e) {
       logger.error('Error ajustando puntos por el estado del pedido ' + event.params.pedidoId, e);
     }

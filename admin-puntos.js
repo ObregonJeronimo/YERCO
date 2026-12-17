@@ -687,3 +687,56 @@ function ptResumenPedidoHtml(p) {
     (p.puntosMotivo && (est === 'rechazado' || est === 'error') ? '<div class="pt-ped-motivo">' + esc(p.puntosMotivo) + ' Cobrale el total sin el descuento' + (canjes.length ? ' y el producto canjeado' : '') + ', o ajustá los puntos a mano en Puntos → Clientes.</div>' : '') +
     '</div>';
 }
+
+/* La ficha numérica de la tienda no identifica una cuenta de puntos. */
+function ptClientePedido(p) {
+  return p.clienteAuthUid ? 'auth:' + p.clienteAuthUid : (p.clienteId || '');
+}
+function ptTieneUso(p) {
+  return Number(p.puntosUsar)>0 || Number(p.puntosDescuento)>0 ||
+    (p.items||[]).some(i=>i.canje===true);
+}
+function ptValidarConversion(p) {
+  if(!p)throw Error('El pedido ya no existe.');
+  if(p.ventaId)throw Error('El pedido ya se convirtió en venta.');
+  if(!ptTieneUso(p))return;
+  if(!p.puntosEstado||p.puntosEstado==='pendiente')throw Error('Todavía se están procesando los puntos. Volvé a intentar en unos segundos.');
+  if(p.puntosEstado==='error')throw Error('Falló la validación de puntos. Revisá el pedido antes de cobrar.');
+  if(!['aplicado','rechazado','devuelto'].includes(p.puntosEstado))throw Error('Revisá el estado de los puntos antes de cobrar.');
+  if(p.puntosEstado!=='aplicado'&&(p.items||[]).some(i=>i.canje===true&&!allProducts.some(pr=>pr.id===i.id&&pr.precio>0)))
+    throw Error('Hay un canje sin aplicar y sin precio de catálogo. Revisá el pedido antes de cobrar.');
+}
+// No reenviar la identidad de una cuenta desde un formulario con el selector oculto.
+function ptDatosEdicion(p,data) {
+  if(!p)throw Error('Actualizá la lista antes de editar este pedido.');
+  delete data.origen;
+  if(p.clienteAuthUid&&p.origen==='web'){
+    for(const k of ['cliente','clienteId','clienteAuthUid','clienteEmail','telefono'])delete data[k];
+  }
+  if(p.clienteAuthUid&&data.clienteAuthUid===p.clienteAuthUid){
+    delete data.clienteId;
+    delete data.clienteEmail;
+    delete data.telefono;
+  }
+  if(ptTieneUso(p)&&'clienteAuthUid' in data&&data.clienteAuthUid!==p.clienteAuthUid)
+    throw Error('No se puede cambiar la cuenta de un pedido con puntos.');
+  return data;
+}
+async function ptCrearVenta(venta,pedido,descontado) {
+  const nueva=db.collection('ventas').doc();
+  if(!venta.pedidoId){await nueva.set(venta);return;}
+  const ref=db.collection('pedidos').doc(venta.pedidoId);
+  const estado=await db.runTransaction(async tx=>{
+    const actual=(await tx.get(ref)).data();
+    ptValidarConversion(actual);
+    if(!pedido||!!actual.stockDescontado!==descontado||actual.puntosEstado!==pedido.puntosEstado||
+       actual.clienteAuthUid!==pedido.clienteAuthUid||actual.clienteId!==pedido.clienteId||
+       (actual.clienteAuthUid&&actual.clienteAuthUid!==venta.clienteAuthUid))
+      throw Error('Cambió el pedido. Volvé a abrirlo para confirmar la venta.');
+    const estado=actual.estado==='entregado'?'entregado':'confirmado';
+    tx.set(nueva,venta);
+    tx.update(ref,{estado,ventaId:nueva.id,stockDescontado:false,confirmedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    return estado;
+  });
+  Object.assign(pedido,{estado,ventaId:nueva.id,stockDescontado:false});
+}
